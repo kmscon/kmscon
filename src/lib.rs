@@ -8,6 +8,10 @@
 
 pub mod tsm;
 
+pub(crate) mod shl {
+    pub mod log;
+}
+
 mod misc {
     pub mod issue;
     mod issue_network;

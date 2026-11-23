@@ -6,12 +6,10 @@
 
 /*
  * Log/Debug Interface
- * This interface provides basic logging to stderr. By default,
- * all log-messages are forwarded to stderr but you can change this to an
- * arbitrary file. However, no complex file-rotation/backup functions are
- * supported so you should use the default (stderr) and use a proper init-system
- * like systemd to do log-rotations. This can also forward stderr messages into
- * log-files.
+ * This interface provides basic logging to stderr. Use a proper init-system
+ * like systemd to forward stderr messages into log-files.
+ * The logger is implemented in Rust (log.rs), the printf-like functions are
+ * in log.c.
  *
  * Define BUILD_ENABLE_DEBUG before including this header to enable
  * debug-messages for this file.
@@ -50,6 +48,9 @@ enum log_severity {
 
 void log_set_level(enum log_severity level);
 
+/* Whether messages of this severity are written, i.e. not filtered out. */
+bool log_enabled(enum log_severity level);
+
 /*
  * Log-Functions
  * These functions pass a log-message to the log-subsystem. Handy helpers are
@@ -62,6 +63,10 @@ void log_set_level(enum log_severity level);
  * log_format:
  * Same as log_submit but first converts the arguments into a va_list object.
  *
+ * log_write:
+ * Write an already formatted message, without printf formatting. subs may be
+ * NULL. A newline is appended unless msg ends with one.
+ *
  * log_print_init(appname):
  * This prints a message with build-time/date and appname to the log. You should
  * invoke this very early in your program. It is not required, though.
@@ -72,6 +77,8 @@ __attribute__((format(printf, 3, 0))) void log_submit(enum log_severity level, c
 
 __attribute__((format(printf, 3, 4))) void log_format(enum log_severity level, const char *subs,
 						      const char *format, ...);
+
+void log_write(enum log_severity level, const char *subs, const char *msg);
 
 void log_print_init(const char *appname);
 

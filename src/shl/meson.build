@@ -15,6 +15,9 @@ githead = vcs_tag(
 # htable
 subdir('htable')
 
+# log.c is the C side of the logger, the rest is in log.rs (kmscon-rs). So
+# executables linking shl must also link kmscon_rs. Shared modules must not,
+# they resolve log_write() and log_enabled() from the kmscon binary.
 shl_srcs = [
     'log.c',
     'module.c',
