@@ -675,7 +675,6 @@ static int drm3d_video_init(struct video *video, int fd)
 			log_warn("cfgs[%d] failed to get format (error %x), skipping...", i, err);
 			continue;
 		}
-		log_debug("cfgs[%d] format %x", i, gbmFmt);
 		if (gbmFmt == GBM_FORMAT_XRGB8888 || gbmFmt == GBM_FORMAT_ARGB8888) {
 			if (!eglGetConfigAttrib(v3d->disp, cfgs[i], EGL_CONFIG_ID, &cfgId)) {
 				err = eglGetError();

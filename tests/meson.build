@@ -9,6 +9,7 @@ foreach name, deps : {
     'key': [],
 }
     deps += [
+        kmscon_rs_deps,
         shl_deps,
         misc_deps,
         xkbcommon_deps,
@@ -24,7 +25,7 @@ endforeach
 test_shl = executable(
     'test_shl',
     'test_shl.c',
-    dependencies: [shl_deps, check_deps],
+    dependencies: [kmscon_rs_deps, shl_deps, check_deps],
 )
 test(
     'test_shl',
