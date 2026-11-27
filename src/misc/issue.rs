@@ -9,12 +9,15 @@
 
 use std::ffi::{CStr, c_char};
 use std::fs::{self, File};
-use std::io::Read;
+use std::io::{ErrorKind, Read};
 use std::path::Path;
 use std::{ptr, slice};
 
 use super::issue_network::AddrBook;
 use super::sys::{self, Uname};
+use crate::shl::log::{log_debug, log_warn};
+
+const LOG_SUBSYSTEM: &str = "issue";
 
 /// Default search path, matching agetty's default (see issue.h).
 const DEFAULT_PATH: &str = "/etc/issue:/etc/issue.d:/run/issue:/run/issue.d:/usr/lib/issue:/usr/lib/issue.d";
@@ -32,24 +35,43 @@ fn collect(search_path: &str) -> Vec<u8> {
     let mut append = |path: &Path, text: &mut Vec<u8>| {
         let name = path.file_name().map_or_else(Vec::new, |n| n.as_encoded_bytes().to_vec());
         if read_names.contains(&name) {
+            log_debug!("ignoring masked file: {}", path.display());
             return;
         }
-        let Ok(file) = File::open(path) else {
-            return;
+        let file = match File::open(path) {
+            Ok(file) => file,
+            Err(err) => {
+                log_warn!("cannot open {}: {err}", path.display());
+                return;
+            }
         };
         read_names.push(name);
         let limit = MAX_SIZE - text.len() as u64;
-        let _ = file.take(limit).read_to_end(text);
+        if let Err(err) = file.take(limit).read_to_end(text) {
+            log_warn!("cannot read {}: {err}", path.display());
+        }
+        log_debug!("parse issue file {}", path.display());
     };
 
     for entry in search_path.split(':').filter(|e| !e.is_empty()) {
         let path = Path::new(entry);
-        let Ok(meta) = fs::metadata(path) else {
-            continue;
+        let meta = match fs::metadata(path) {
+            Ok(meta) => meta,
+            Err(err) => {
+                // the default search path lists locations that may not exist
+                if err.kind() != ErrorKind::NotFound {
+                    log_warn!("cannot access {}: {err}", path.display());
+                }
+                continue;
+            }
         };
         if meta.is_dir() {
-            let Ok(dir) = fs::read_dir(path) else {
-                continue;
+            let dir = match fs::read_dir(path) {
+                Ok(dir) => dir,
+                Err(err) => {
+                    log_warn!("cannot read directory {}: {err}", path.display());
+                    continue;
+                }
             };
             let mut files: Vec<_> = dir
                 .filter_map(|e| e.ok())
