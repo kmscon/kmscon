@@ -6,6 +6,9 @@
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 use super::sys::{Netlink, interface_name};
+use crate::shl::log::log_warn;
+
+const LOG_SUBSYSTEM: &str = "issue";
 
 /// How good an address is to show to the user, from worst to best.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -54,7 +57,9 @@ impl AddrBook {
     /// incomplete.
     pub fn new() -> Self {
         let mut book = Self::default();
-        let _ = book.dump();
+        if let Err(err) = book.dump() {
+            log_warn!("cannot read the IP addresses: {err}");
+        }
         book
     }
 
@@ -98,7 +103,15 @@ impl AddrBook {
                 }
                 match msg_type {
                     NLMSG_DONE => return Ok(()),
-                    NLMSG_ERROR => return Err(std::io::ErrorKind::Other.into()),
+                    NLMSG_ERROR => {
+                        // struct nlmsgerr starts with a negative errno
+                        let err = msgs.get(NLMSG_HDRLEN..NLMSG_HDRLEN + 4);
+                        let errno = err.map_or(0, |e| -i32::from_ne_bytes(e.try_into().unwrap()));
+                        return Err(match errno {
+                            0 => std::io::ErrorKind::Other.into(),
+                            errno => std::io::Error::from_raw_os_error(errno),
+                        });
+                    }
                     RTM_NEWADDR => self.parse_newaddr(&msgs[NLMSG_HDRLEN..msg_len]),
                     _ => {}
                 }

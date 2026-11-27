@@ -96,7 +96,6 @@ pub fn write(level: Severity, subs: Option<&[u8]>, msg: &[u8]) {
 
 /// Formats and writes a message to the log, the backend of the log_*!
 /// macros. The message isn't formatted if `level` is disabled.
-#[allow(dead_code)] // until the first Rust user of the macros
 pub fn write_fmt(level: Severity, subs: Option<&str>, args: fmt::Arguments) {
     if !enabled(level) {
         return;
