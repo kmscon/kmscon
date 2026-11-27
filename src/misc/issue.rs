@@ -182,7 +182,10 @@ impl Expander<'_> {
                 out.extend_from_slice(book.all_ip(code == b'a').as_bytes());
                 return;
             }
-            _ => b"",
+            _ => {
+                out.push(code);
+                return;
+            }
         };
         out.extend_from_slice(text);
     }
@@ -264,7 +267,7 @@ mod tests {
     fn escapes() {
         assert_eq!(expand(b"\\s \\n \\r \\v \\m \\o \\l"), b"Linux host 6.0 #1 x86_64 (none) tty1");
         assert_eq!(expand(b"\\d \\t"), b"2026-11-18 12:00:00");
-        assert_eq!(expand(b"a\\\\b\\zc\\"), b"a\\bc");
+        assert_eq!(expand(b"a\\\\b\\zc\\"), b"a\\bzc");
         assert_eq!(expand(b"a\nb\n"), b"a\r\nb\r\n");
         assert_eq!(expand(b"\\4{nope}\\6\\a\\A\n"), b"\r\n");
         assert_eq!(expand(b"\\s{x}"), b"Linux{x}");
