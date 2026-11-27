@@ -1,0 +1,617 @@
+<?xml version='1.0'?> <!--*-nxml-*-->
+<!DOCTYPE refentry PUBLIC "-//OASIS//DTD DocBook XML V4.2//EN"
+          "http://www.oasis-open.org/docbook/xml/4.2/docbookx.dtd">
+
+<!--
+  Written 2023 by Mirco "MacSlow" Müller <macslow@gmail.com>
+  Dedicated to the Public Domain
+-->
+
+<refentry id="kmscon.conf">
+  <refentryinfo>
+    <title>kmscon.conf</title>
+    <productname>kmscon.conf</productname>
+    <date>January 2023</date>
+    <authorgroup>
+      <author>
+        <contrib>Developer</contrib>
+        <firstname>Mirco</firstname>
+        <surname>Müller</surname>
+        <email>macslow@gmail.com</email>
+      </author>
+    </authorgroup>
+  </refentryinfo>
+
+  <refmeta>
+    <refentrytitle>kmscon.conf</refentrytitle>
+    <manvolnum>5</manvolnum>
+  </refmeta>
+
+  <refnamediv>
+    <refname>kmscon.conf</refname>
+    <refpurpose>Configuration file for KMS/DRM based System Console</refpurpose>
+  </refnamediv>
+
+  <refsect1>
+    <title>Description</title>
+    <para>kmscon.conf is the configuration file to control the behavior of kmscon
+          and adjust it to your system-setup. It allows to remap the bindings of
+          keyboard-shortcuts, define the desired keyboard-layout, select font
+          attributes for text-rendering, hardware-accelerationn, orientation of
+          output and much more.</para>
+
+    <para>Below is a complete list of all recognized <emphasis>Options</emphasis>, their meaning and
+          possible values. In section <emphasis>Example</emphasis> is a typical real-world sample of
+          a configuration to guide you in creating your own.</para>
+  </refsect1>
+
+  <refsect1>
+    <title>Example</title>
+    <para>Here is a real-world example of a typical kmscon.conf file:</para>
+    <programlisting>
+### General Options ###
+verbose
+
+### Seat Options ###
+vt=1
+switchvt
+
+### Session Options ###
+session-max=6
+session-control
+
+### Terminal Options ###
+term=kmscon
+
+### Input Options ###
+xkb-model=pc102
+xkb-layout=de
+xkb-repeat-delay=200
+xkb-repeat-rate=65
+mouse
+dpms-timeout=600
+
+### Video Options ###
+drm
+hwaccel
+gpus=all
+multi-monitor=clone
+rotate=normal
+
+### Font Options ###
+font-engine=freetype
+font-size=18
+font-name=Ubuntu Mono
+    </programlisting>
+    <para>In any line, every character are ignored after a # and considered to be a comment.
+          whitespace are ignored at begining and ending of a line, and around the '=' when
+          assigning a parameter</para>
+  </refsect1>
+
+  <refsect1>
+    <title>Options</title>
+    <para>Below is a complete list of all recognized options, their meaning and
+          possible values.</para>
+
+    <variablelist>
+      <varlistentry>
+        <term><option>verbose</option></term>
+        <listitem>
+          <para>Make kmscon be very chatty about what it is doing. It prints to
+                stdout unless redirected. Off if not present in kmsconf.conf or
+                commented out. (default: off)</para>
+        </listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>debug</option></term>
+        <listitem>
+          <para>Let kmscon be even more chatty. The text-output goes to stdout or
+                any file it was redirected to. Off if not present in kmsconf.conf
+                or commented out. (default: off)</para>
+        </listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>silent</option></term>
+        <listitem>
+          <para>Suppress notices and warnings. (default: off)</para>
+        </listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>configdir</option></term>
+        <listitem>
+          <para>Path to config directory. (default: /etc/kmscon)</para>
+        </listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>vt</option></term>
+        <listitem>
+          <para>Select which VT to run on. (default: auto)</para>
+        </listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>switchvt</option></term>
+        <listitem>
+          <para>Automatically switch to VT. (default: on)</para>
+        </listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>libseat</option></term>
+        <listitem>
+          <para>Use libseat for seat management. (default: off)</para>
+        </listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>session-max</option></term>
+        <listitem>
+          <para>Maximum number of sessions. (default: 50)</para>
+        </listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>session-control</option></term>
+        <listitem>
+          <para>Allow keyboard session-control. (default: off)</para>
+        </listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>login</option></term>
+        <listitem>
+          <para>Start the given login process instead of the default process; all arguments following '--' will be be parsed as argv to this process. No more options after '--' will be parsed so use it at the end of the argument string. (default: /bin/login -p)</para>
+        </listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>term</option></term>
+        <listitem>
+          <para>Value of the TERM environment variable for the child process. (default: kmscon)</para>
+        </listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>reset-env</option></term>
+        <listitem>
+          <para>Reset environment before running child process. (default: on)</para>
+        </listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>issue</option></term>
+        <listitem>
+          <para>Display issue files before the login prompt. Use no-issue to
+                let the login process handle it.
+                (default: on)</para>
+        </listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>issue-path</option></term>
+        <listitem>
+          <para>Colon-separated list of issue files and directories to read, ordered
+                by precedence. It implements uapi masking, so if there are multiple files,
+                with the same name, only the first will be parsed.
+                (default: "/etc/issue:/etc/issue.d:/run/issue:/run/issue.d:/usr/lib/issue:/usr/lib/issue.d")
+          </para>
+        </listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>asciicast</option></term>
+        <listitem>
+          <para>Path to an asciicast animation to play after opening the
+                terminal session. The animation is stopped on keyboard input. (default:
+                unset)</para>
+        </listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>asciicast-loop</option></term>
+        <listitem>
+          <para>Loop the asciicast animation. (default: off)</para>
+        </listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>backspace-delete</option></term>
+        <listitem>
+          <para>Send delete character when backspace is pressed. (default: on)</para>
+        </listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>palette</option></term>
+        <listitem>
+          <para>Select the used color palette. (default: default)</para>
+        </listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>sb-size</option></term>
+        <listitem>
+          <para>Size of the scrollback-buffer in lines. (default: 1000)</para>
+        </listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>bell</option></term>
+        <listitem>
+          <para>Enable bell forwarding to the VT. When enabled, the BEL character
+                (0x07) from applications is forwarded to the underlying VT.
+                (default: off)</para>
+        </listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>blink</option></term>
+        <listitem>
+          <para>Enable cursor and text blink. When enabled, the cursor will blink on the screen,
+                and text with blink attribute will blink too. (default: on)</para>
+        </listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>xkb-model</option></term>
+        <listitem>
+          <para>Set XkbModel for input devices. (default: unset)</para>
+        </listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>xkb-layout</option></term>
+        <listitem>
+          <para>Set XkbLayout for input devices. (default: unset)</para>
+        </listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>xkb-variant</option></term>
+        <listitem>
+          <para>Set XkbVariant for input devices. (default: unset)</para>
+        </listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>xkb-options</option></term>
+        <listitem>
+          <para>Set XkbOptions for input devices. (default: unset)</para>
+        </listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>xkb-keymap</option></term>
+        <listitem>
+          <para>Use a predefined keymap for input devices. (default: unset)</para>
+        </listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>xkb-repeat-delay</option></term>
+        <listitem>
+          <para>Initial delay for key-repeat in ms. (default: 250)</para>
+        </listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>xkb-repeat-rate</option></term>
+        <listitem>
+          <para>Delay between two key-repeats in ms. (default: 50)</para>
+        </listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>mouse</option></term>
+        <listitem>
+          <para>Enable mouse/touchpad/trackpoint in kmscon (default: on).
+                It allows to select, and copy/paste text with a pointing device,
+                and also to scroll with the mouse wheel.
+                It's still experimental, and may not work with specific devices.
+          </para>
+        </listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>natural-scrolling</option></term>
+        <listitem>
+          <para>Invert the mouse wheel direction (natural scrolling).
+                When enabled, scrolling up with the wheel scrolls down and vice versa.
+                (default: off)
+          </para>
+        </listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>soft-cursor</option></term>
+        <listitem>
+          <para>Force software cursor, if hardware cursor is not working properly.
+                (default: off)
+          </para>
+        </listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>dpms-timeout</option></term>
+        <listitem>
+          <para>Set screen timeout in seconds (default: 600 = 10 minutes).
+                When enabled, the screen will automatically turn off (DPMS OFF)
+                after the specified period of keyboard and mouse inactivity.
+                Any keyboard or mouse input will turn the screen back on and
+                reset the timer. This feature is useful for power saving on
+                systems where the screen is not always needed.
+                Set to 0 to disable.
+          </para>
+        </listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>lock-timeout</option></term>
+        <listitem>
+          <para>Lock a terminal when it hasn't received any keyboard or mouse
+                input for this time in seconds. Each terminal has its own
+                timeout, so the terminals in use are not locked when switching
+                between them. Terminals showing a login prompt are not locked.
+                See grab-lock for how locking works.
+                Set to 0 to disable. (default: 0)</para>
+        </listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>fbcon-compat</option></term>
+        <listitem>
+          <para>Use fbcon compatibility mode for keyboard shortcut for VT
+                switching. This enables ALT+Fx, ALT+Left, ALT+Right, LOGO+Left,
+                and LOGO+Right to switch to another VT. This has no effect if
+                --vt is not set.
+                (default: on)</para>
+        </listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>grab-scroll-up</option></term>
+        <listitem>
+          <para>Shortcut to scroll up. (default: &lt;Shift&gt;Up)</para>
+        </listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>grab-scroll-down</option></term>
+        <listitem>
+          <para>Shortcut to scroll down. (default: &lt;Shift&gt;Down)</para>
+        </listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>grab-page-up</option></term>
+        <listitem>
+          <para>Shortcut to scroll page up. (default: &lt;Shift&gt;Prior)</para>
+        </listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>grab-page-down</option></term>
+        <listitem>
+          <para>Shortcut to scroll page down. (default: &lt;Shift&gt;Next)</para>
+        </listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>grab-zoom-in</option></term>
+        <listitem>
+          <para>Shortcut to increase font size. (default: &lt;Ctrl&gt;Plus)</para>
+        </listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>grab-zoom-out</option></term>
+        <listitem>
+          <para>Shortcut to decrease font size. (default: &lt;Ctrl&gt;Minus)</para>
+        </listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>grab-session-next</option></term>
+        <listitem>
+          <para>Switch to next session. (default: &lt;Ctrl&gt;&lt;Logo&gt;Right)</para>
+        </listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>grab-session-prev</option></term>
+        <listitem>
+          <para>Switch to previous session. (default: &lt;Ctrl&gt;&lt;Logo&gt;Left)</para>
+        </listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>grab-session-close</option></term>
+        <listitem>
+          <para>Close current session. (default: &lt;Ctrl&gt;&lt;Logo&gt;BackSpace)</para>
+        </listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>grab-terminal-new</option></term>
+        <listitem>
+          <para>Create new terminal session. (default: &lt;Ctrl&gt;&lt;Logo&gt;Return)</para>
+        </listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>grab-rotate-cw</option></term>
+        <listitem>
+          <para>Rotate output clock-wise. (default: &lt;Logo&gt;Plus)</para>
+        </listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>grab-rotate-ccw</option></term>
+        <listitem>
+          <para>Rotate output counter-clock-wise. (default: &lt;Logo&gt;Minus)</para>
+        </listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>grab-lock</option></term>
+        <listitem>
+          <para>Lock the current terminal. The terminal content is hidden
+                until the logged in user enters their password, which is
+                checked with the kmscon-lock PAM service. Terminals showing
+                a login prompt are not locked. Terminals running a
+                graphical program started with kmscon-launch-gui are not
+                locked either: the program is in the same logind session,
+                and has to lock itself. Locked terminals are also
+                unlocked when the session ends, or with
+                <command>loginctl unlock-session</command>, and
+                <command>loginctl lock-session</command> locks them.
+                (default: &lt;Logo&gt;l)</para>
+        </listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>grab-reboot</option></term>
+        <listitem>
+          <para>Reboot the system when this keyboard shortcut is pressed.
+                This option is disabled by default.
+                The reboot behavior follows the system-wide setting in
+                /proc/sys/kernel/ctrl-alt-del: when set to 0 (default),
+                a graceful reboot is performed by sending SIGINT to init (PID 1);
+                when set to a value greater than 0, an immediate hard reboot
+                is performed after syncing disk buffers.
+                Example: grab-reboot=&lt;Ctrl&gt;&lt;Alt&gt;Delete
+                (default: disabled)</para>
+        </listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>drm</option></term>
+        <listitem>
+          <para>Use DRM if available. (default: on)</para>
+        </listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>hwaccel</option></term>
+        <listitem>
+          <para>Use 3D hardware-acceleration if available. (default: off)</para>
+        </listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>gpus</option></term>
+        <listitem>
+          <para>GPU selection mode. (default: all)</para>
+        </listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>use-original-mode</option></term>
+        <listitem>
+          <para>Use the original KMS video mode. (default: off)</para>
+        </listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>mode</option></term>
+        <listitem>
+          <para>Set the desired output mode. The given width, rate and height must match
+          a supported mode exactly for this option to have any effect; if there is no
+          supported mode that matches exactly, or if there is an error when using the
+          desired mode, then the default mode (first valid mode found) will be used.
+          Gpu, connector, and rate are optional, but if gpu is specified the connector
+          must also be specified.
+          You can find the name of the gpu and connector looking at kmscon logs.
+          journalctl -u kmsconvt@* | grep display
+          This parameter can be specified multiple times to set different modes for
+          different gpus/connectors.
+          </para>
+
+          <para>Modesetting is only supported in DRM mode, so this option does
+          nothing with fbdev. However, fbset can still be used to externally set
+          the mode when fbdev is in use.</para>
+        </listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>multi-monitor {clone,largest,scaled}</option></term>
+        <listitem>
+          <para>When there are multiple monitors, this option controls how the monitors are
+          used.</para>
+          <para>`clone': All monitors will have the same size. The smallest monitor will be
+          used to determine the size.</para>
+          <para>`largest': The largest monitor will be used to determine the size. The other
+          monitors will be disabled. If multiple monitors have the largest size, they will all be used.</para>
+          <para>`scaled': All monitors will display the same number of columns and rows based on
+          the smallest monitor, with larger monitors scaling up their font size to fill the screen.</para>
+          <para>default: scaled</para>
+        </listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>screen {gpu}[{connector}]{config}</option></term>
+        <listitem>
+          <para>Select the desired screen configuration. gpu and connector are optional.
+          config is one of 'normal', 'upside-down', 'left', 'right' and 'disabled'.
+          If config is 'disabled' kmscon won't use this display, unless it is the only
+          available display.
+          If gpu/connector are not specified, this will apply to all available displays.
+          You can specify multiple screen configurations, to setup different configurations
+          for different displays.
+          </para>
+        </listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>font-engine</option></term>
+        <listitem>
+          <para>Font engine to use. (default: freetype)</para>
+        </listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>font-size</option></term>
+        <listitem>
+          <para>Font height in pixels. 0 will auto-detect (default: 0)</para>
+        </listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>font-name</option></term>
+        <listitem>
+          <para>Font name to use. (default: monospace)</para>
+        </listitem>
+      </varlistentry>
+
+    </variablelist>
+  </refsect1>
+
+  <refsect1>
+    <title>Files</title>
+    <variablelist>
+      <varlistentry>
+        <term><option>Main configuration file</option></term>
+        <listitem>
+          <para><filename>@CONFIG_DIR@/kmscon.conf</filename></para>
+        </listitem>
+      </varlistentry>
+      <varlistentry>
+        <term><option>Seat specific configuration file</option></term>
+        <listitem>
+          <para><filename>@CONFIG_DIR@/{seat_name}.kmscon.conf</filename></para>
+        </listitem>
+      </varlistentry>
+    </variablelist>
+  </refsect1>
+
+  <refsect1>
+    <title>See Also</title>
+    <para>
+      <citerefentry><refentrytitle>kmscon</refentrytitle><manvolnum>1</manvolnum></citerefentry>
+    </para>
+  </refsect1>
+</refentry>

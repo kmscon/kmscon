@@ -1,0 +1,92 @@
+# SPDX-FileCopyrightText: 2022 Aetf <aetf@unlimited-code.works>
+#
+# SPDX-License-Identifier: MIT
+
+foreach name, deps : {
+    'output': [uterm_deps],
+    'vt': [uterm_deps],
+    'input': [uterm_deps],
+    'key': [],
+}
+    deps += [
+        shl_deps,
+        misc_deps,
+        xkbcommon_deps,
+    ]
+    test_name = f'test_@name@'
+    exe = executable(
+        test_name,
+        f'@test_name@.c',
+        dependencies: deps,
+    )
+endforeach
+
+test_shl = executable(
+    'test_shl',
+    'test_shl.c',
+    dependencies: [shl_deps, check_deps],
+)
+test(
+    'test_shl',
+    test_shl,
+    protocol: 'tap',
+    env: {'CK_TAP_LOG_FILE_NAME': '-', 'CK_VERBOSITY': 'silent'},
+)
+
+test_text = executable(
+    'test_text',
+    'test_text.c',
+    dependencies: [kmscon_rs_deps, shl_deps],
+)
+test('test_text', test_text)
+
+test_bbulk = executable(
+    'test_bbulk',
+    'test_bbulk.c',
+    include_directories: src_inc,
+    dependencies: [kmscon_rs_deps, htable_deps],
+)
+test('test_bbulk', test_bbulk)
+
+test_asciinema = executable(
+    'test_asciinema',
+    'test_asciinema.c',
+    '../src/misc/asciinema.c',
+    include_directories: misc_inc,
+    dependencies: [kmscon_rs_deps, shl_deps, eloop_deps],
+)
+test('test_asciinema', test_asciinema)
+
+if enable_font_freetype
+    test_font_freetype = executable(
+        'test_font_freetype',
+        'test_font_freetype.c',
+        include_directories: src_inc,
+        dependencies: [
+            kmscon_rs_deps,
+            freetype_deps,
+            fontconfig_deps,
+            threads_deps,
+            shl_deps,
+        ],
+    )
+    test('test_font_freetype', test_font_freetype)
+endif
+
+test_conf = executable(
+    'test_conf',
+    'test_conf.c',
+    include_directories: [src_inc, misc_inc],
+    dependencies: [kmscon_rs_deps, shl_deps],
+)
+test('test_conf', test_conf)
+
+
+test_tsm = executable(
+    'test_tsm',
+    'test_tsm.c',
+    dependencies: [kmscon_rs_deps],
+)
+test('test_tsm', test_tsm)
+
+subdir('tsm')

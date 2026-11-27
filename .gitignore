@@ -1,0 +1,22 @@
+*~
+*.o
+*.lo
+*.la
+*.swp
+
+.cache/
+.vscode/
+.idea/
+
+build/
+
+*.tar.xz
+*.patch
+docs/man/*.1
+docs/man/*.3
+docs/man/*.5
+docs/man/*.7
+
+
+# cargo
+target/

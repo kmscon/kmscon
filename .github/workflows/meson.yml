@@ -1,0 +1,65 @@
+name: Meson
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  check-format:
+    name: Clang-format check
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v3
+    - name: Install clang-format
+      run: sudo apt-get update && sudo apt-get install -y clang-format-20
+    - name: Check format
+      run: clang-format-20 -n --Werror src/*.c src/*.h src/*/*.c src/*/*.h tests/*.c tests/*.h
+  meson-format:
+    name: meson format check
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v3
+    - name: Install meson
+      run: sudo pip install --break-system-packages meson
+    - name: Fix meson formatting
+      run: meson format --recursive --inplace
+    - name: Check for mistakes
+      run: |
+        if ! git diff --exit-code --color=always; then
+          echo "---"
+          echo "Please don't forget to run \`meson format --recursive --inplace\`"
+          exit 1
+        fi
+  build:
+    name: Ubuntu tests
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v3
+    - name: Print env
+      run: |
+        echo github.event.action: ${{ github.event.action }}
+        echo github.event_name: ${{ github.event_name }}
+
+    # Need meson 1.11 for rust integration
+    - name: Install meson
+      run: sudo pip install --break-system-packages meson
+    - name: Install dependencies on Ubuntu
+      run: sudo apt-get update && sudo apt-get install -y check libudev-dev libxkbcommon-dev libdrm-dev libgbm-dev libegl1-mesa-dev libgles-dev libpango1.0-dev libsystemd-dev jq libseat-dev
+
+    # libtsm (src/tsm) is a Rust crate, edition 2024 needs rustc >= 1.85,
+    # which is newer than the cargo package of Ubuntu
+    - name: Install Rust toolchain
+      uses: dtolnay/rust-toolchain@stable
+
+    - name: Configure Meson
+      run: meson setup -Dlibseat=enabled build
+
+    - name: Build
+      working-directory: ./build
+      run: meson compile
+
+    - name: Test
+      working-directory: ./build
+      run: meson test
