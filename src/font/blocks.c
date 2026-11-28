@@ -26,12 +26,13 @@
 
 /**
  * SECTION:blocks.c
- * @short_description: Block Elements drawing
+ * @short_description: Block Elements and Box Drawing
  * @include: font.h
  *
- * The Unicode Block Elements (U+2580 to U+259F) are drawn directly, without
- * using the font backend. This way they always fill the whole cell, so they
- * join seamlessly with their neighbours, whatever the font in use.
+ * The Unicode Block Elements (U+2580 to U+259F), and the solid lines and arcs
+ * of Box Drawing (U+2500 to U+257F), are drawn directly, without using the
+ * font backend. This way they always fill the whole cell, so they join
+ * seamlessly with their neighbours, whatever the font in use.
  */
 
 #include <stdlib.h>
@@ -39,6 +40,115 @@
 
 #define BLOCKS_FIRST 0x2580
 #define BLOCKS_LAST 0x259f
+
+#define BOX_FIRST 0x2500
+#define BOX_LAST 0x257f
+#define ARC_FIRST 0x256d
+#define ARC_LAST 0x2570
+#define COVERAGE_SUPERSAMPLING 4
+
+enum box_stroke_weight {
+	BOX_NONE = 0,
+	BOX_LIGHT = 1,
+	BOX_HEAVY = 2,
+};
+
+#define BOX_ARMS(up, right, down, left)                                                            \
+	(uint8_t)(BOX_##up | (BOX_##right << 2) | (BOX_##down << 4) | (BOX_##left << 6))
+
+enum box_arm_shift {
+	BOX_ARM_UP = 0,
+	BOX_ARM_RIGHT = 2,
+	BOX_ARM_DOWN = 4,
+	BOX_ARM_LEFT = 6,
+};
+
+static const uint8_t box_arms[BOX_LAST - BOX_FIRST + 1] = {
+	[0x00] = BOX_ARMS(NONE, LIGHT, NONE, LIGHT),   // ─
+	[0x01] = BOX_ARMS(NONE, HEAVY, NONE, HEAVY),   // ━
+	[0x02] = BOX_ARMS(LIGHT, NONE, LIGHT, NONE),   // │
+	[0x03] = BOX_ARMS(HEAVY, NONE, HEAVY, NONE),   // ┃
+	[0x0c] = BOX_ARMS(NONE, LIGHT, LIGHT, NONE),   // ┌
+	[0x0d] = BOX_ARMS(NONE, HEAVY, LIGHT, NONE),   // ┍
+	[0x0e] = BOX_ARMS(NONE, LIGHT, HEAVY, NONE),   // ┎
+	[0x0f] = BOX_ARMS(NONE, HEAVY, HEAVY, NONE),   // ┏
+	[0x10] = BOX_ARMS(NONE, NONE, LIGHT, LIGHT),   // ┐
+	[0x11] = BOX_ARMS(NONE, NONE, LIGHT, HEAVY),   // ┑
+	[0x12] = BOX_ARMS(NONE, NONE, HEAVY, LIGHT),   // ┒
+	[0x13] = BOX_ARMS(NONE, NONE, HEAVY, HEAVY),   // ┓
+	[0x14] = BOX_ARMS(LIGHT, LIGHT, NONE, NONE),   // └
+	[0x15] = BOX_ARMS(LIGHT, HEAVY, NONE, NONE),   // ┕
+	[0x16] = BOX_ARMS(HEAVY, LIGHT, NONE, NONE),   // ┖
+	[0x17] = BOX_ARMS(HEAVY, HEAVY, NONE, NONE),   // ┗
+	[0x18] = BOX_ARMS(LIGHT, NONE, NONE, LIGHT),   // ┘
+	[0x19] = BOX_ARMS(LIGHT, NONE, NONE, HEAVY),   // ┙
+	[0x1a] = BOX_ARMS(HEAVY, NONE, NONE, LIGHT),   // ┚
+	[0x1b] = BOX_ARMS(HEAVY, NONE, NONE, HEAVY),   // ┛
+	[0x1c] = BOX_ARMS(LIGHT, LIGHT, LIGHT, NONE),  // ├
+	[0x1d] = BOX_ARMS(LIGHT, HEAVY, LIGHT, NONE),  // ┝
+	[0x1e] = BOX_ARMS(HEAVY, LIGHT, LIGHT, NONE),  // ┞
+	[0x1f] = BOX_ARMS(LIGHT, LIGHT, HEAVY, NONE),  // ┟
+	[0x20] = BOX_ARMS(HEAVY, LIGHT, HEAVY, NONE),  // ┠
+	[0x21] = BOX_ARMS(HEAVY, HEAVY, LIGHT, NONE),  // ┡
+	[0x22] = BOX_ARMS(LIGHT, HEAVY, HEAVY, NONE),  // ┢
+	[0x23] = BOX_ARMS(HEAVY, HEAVY, HEAVY, NONE),  // ┣
+	[0x24] = BOX_ARMS(LIGHT, NONE, LIGHT, LIGHT),  // ┤
+	[0x25] = BOX_ARMS(LIGHT, NONE, LIGHT, HEAVY),  // ┥
+	[0x26] = BOX_ARMS(HEAVY, NONE, LIGHT, LIGHT),  // ┦
+	[0x27] = BOX_ARMS(LIGHT, NONE, HEAVY, LIGHT),  // ┧
+	[0x28] = BOX_ARMS(HEAVY, NONE, HEAVY, LIGHT),  // ┨
+	[0x29] = BOX_ARMS(HEAVY, NONE, LIGHT, HEAVY),  // ┩
+	[0x2a] = BOX_ARMS(LIGHT, NONE, HEAVY, HEAVY),  // ┪
+	[0x2b] = BOX_ARMS(HEAVY, NONE, HEAVY, HEAVY),  // ┫
+	[0x2c] = BOX_ARMS(NONE, LIGHT, LIGHT, LIGHT),  // ┬
+	[0x2d] = BOX_ARMS(NONE, LIGHT, LIGHT, HEAVY),  // ┭
+	[0x2e] = BOX_ARMS(NONE, HEAVY, LIGHT, LIGHT),  // ┮
+	[0x2f] = BOX_ARMS(NONE, HEAVY, LIGHT, HEAVY),  // ┯
+	[0x30] = BOX_ARMS(NONE, LIGHT, HEAVY, LIGHT),  // ┰
+	[0x31] = BOX_ARMS(NONE, LIGHT, HEAVY, HEAVY),  // ┱
+	[0x32] = BOX_ARMS(NONE, HEAVY, HEAVY, LIGHT),  // ┲
+	[0x33] = BOX_ARMS(NONE, HEAVY, HEAVY, HEAVY),  // ┳
+	[0x34] = BOX_ARMS(LIGHT, LIGHT, NONE, LIGHT),  // ┴
+	[0x35] = BOX_ARMS(LIGHT, LIGHT, NONE, HEAVY),  // ┵
+	[0x36] = BOX_ARMS(LIGHT, HEAVY, NONE, LIGHT),  // ┶
+	[0x37] = BOX_ARMS(LIGHT, HEAVY, NONE, HEAVY),  // ┷
+	[0x38] = BOX_ARMS(HEAVY, LIGHT, NONE, LIGHT),  // ┸
+	[0x39] = BOX_ARMS(HEAVY, LIGHT, NONE, HEAVY),  // ┹
+	[0x3a] = BOX_ARMS(HEAVY, HEAVY, NONE, LIGHT),  // ┺
+	[0x3b] = BOX_ARMS(HEAVY, HEAVY, NONE, HEAVY),  // ┻
+	[0x3c] = BOX_ARMS(LIGHT, LIGHT, LIGHT, LIGHT), // ┼
+	[0x3d] = BOX_ARMS(LIGHT, LIGHT, LIGHT, HEAVY), // ┽
+	[0x3e] = BOX_ARMS(LIGHT, HEAVY, LIGHT, LIGHT), // ┾
+	[0x3f] = BOX_ARMS(LIGHT, HEAVY, LIGHT, HEAVY), // ┿
+	[0x40] = BOX_ARMS(HEAVY, LIGHT, LIGHT, LIGHT), // ╀
+	[0x41] = BOX_ARMS(LIGHT, LIGHT, HEAVY, LIGHT), // ╁
+	[0x42] = BOX_ARMS(HEAVY, LIGHT, HEAVY, LIGHT), // ╂
+	[0x43] = BOX_ARMS(HEAVY, LIGHT, LIGHT, HEAVY), // ╃
+	[0x44] = BOX_ARMS(HEAVY, HEAVY, LIGHT, LIGHT), // ╄
+	[0x45] = BOX_ARMS(LIGHT, LIGHT, HEAVY, HEAVY), // ╅
+	[0x46] = BOX_ARMS(LIGHT, HEAVY, HEAVY, LIGHT), // ╆
+	[0x47] = BOX_ARMS(HEAVY, HEAVY, LIGHT, HEAVY), // ╇
+	[0x48] = BOX_ARMS(LIGHT, HEAVY, HEAVY, HEAVY), // ╈
+	[0x49] = BOX_ARMS(HEAVY, LIGHT, HEAVY, HEAVY), // ╉
+	[0x4a] = BOX_ARMS(HEAVY, HEAVY, HEAVY, LIGHT), // ╊
+	[0x4b] = BOX_ARMS(HEAVY, HEAVY, HEAVY, HEAVY), // ╋
+	[0x6d] = BOX_ARMS(NONE, LIGHT, LIGHT, NONE),   // ╭
+	[0x6e] = BOX_ARMS(NONE, NONE, LIGHT, LIGHT),   // ╮
+	[0x6f] = BOX_ARMS(LIGHT, NONE, NONE, LIGHT),   // ╯
+	[0x70] = BOX_ARMS(LIGHT, LIGHT, NONE, NONE),   // ╰
+	[0x74] = BOX_ARMS(NONE, NONE, NONE, LIGHT),    // ╴
+	[0x75] = BOX_ARMS(LIGHT, NONE, NONE, NONE),    // ╵
+	[0x76] = BOX_ARMS(NONE, LIGHT, NONE, NONE),    // ╶
+	[0x77] = BOX_ARMS(NONE, NONE, LIGHT, NONE),    // ╷
+	[0x78] = BOX_ARMS(NONE, NONE, NONE, HEAVY),    // ╸
+	[0x79] = BOX_ARMS(HEAVY, NONE, NONE, NONE),    // ╹
+	[0x7a] = BOX_ARMS(NONE, HEAVY, NONE, NONE),    // ╺
+	[0x7b] = BOX_ARMS(NONE, NONE, HEAVY, NONE),    // ╻
+	[0x7c] = BOX_ARMS(NONE, HEAVY, NONE, LIGHT),   // ╼
+	[0x7d] = BOX_ARMS(LIGHT, NONE, HEAVY, NONE),   // ╽
+	[0x7e] = BOX_ARMS(NONE, LIGHT, NONE, HEAVY),   // ╾
+	[0x7f] = BOX_ARMS(HEAVY, NONE, LIGHT, NONE),   // ╿
+};
 
 #define QUAD_UL 0x1
 #define QUAD_UR 0x2
@@ -92,23 +202,175 @@ static void draw_quadrants(struct kmscon_glyph *glyph, uint8_t quad)
 		fill(glyph, w / 2, h / 2, w, h, 0xff);
 }
 
+static bool box_has_glyph(uint32_t ch)
+{
+	return ch >= BOX_FIRST && ch <= BOX_LAST && box_arms[ch - BOX_FIRST];
+}
+
+static unsigned int box_arm_weight(uint8_t arms, enum box_arm_shift arm_shift)
+{
+	return (arms >> arm_shift) & 0x3;
+}
+
+static unsigned int box_light_thickness(unsigned int cell_width)
+{
+	unsigned int thickness = (cell_width + 4) / 8;
+
+	return thickness ? thickness : 1;
+}
+
+static unsigned int box_stroke_thickness(unsigned int cell_width, unsigned int weight)
+{
+	return weight * box_light_thickness(cell_width);
+}
+
+static unsigned int box_stroke_start(unsigned int cell_size, unsigned int thickness)
+{
+	return thickness >= cell_size ? 0 : (cell_size - thickness) / 2;
+}
+
+static void draw_box_lines(struct kmscon_glyph *glyph, uint8_t arms)
+{
+	unsigned int cell_width = glyph->buf.width;
+	unsigned int cell_height = glyph->buf.height;
+	unsigned int up = box_stroke_thickness(cell_width, box_arm_weight(arms, BOX_ARM_UP));
+	unsigned int right = box_stroke_thickness(cell_width, box_arm_weight(arms, BOX_ARM_RIGHT));
+	unsigned int down = box_stroke_thickness(cell_width, box_arm_weight(arms, BOX_ARM_DOWN));
+	unsigned int left = box_stroke_thickness(cell_width, box_arm_weight(arms, BOX_ARM_LEFT));
+	unsigned int horizontal_band = right > left ? right : left;
+	unsigned int vertical_band = up > down ? up : down;
+	unsigned int horizontal_band_top = box_stroke_start(cell_height, horizontal_band);
+	unsigned int horizontal_band_bottom = horizontal_band_top + horizontal_band;
+	unsigned int vertical_band_left = box_stroke_start(cell_width, vertical_band);
+	unsigned int vertical_band_right = vertical_band_left + vertical_band;
+
+	if (!horizontal_band)
+		horizontal_band_top = horizontal_band_bottom = cell_height / 2;
+	if (!vertical_band)
+		vertical_band_left = vertical_band_right = cell_width / 2;
+
+	if (up)
+		fill(glyph, box_stroke_start(cell_width, up), 0,
+		     box_stroke_start(cell_width, up) + up, horizontal_band_bottom, 0xff);
+	if (down)
+		fill(glyph, box_stroke_start(cell_width, down), horizontal_band_top,
+		     box_stroke_start(cell_width, down) + down, cell_height, 0xff);
+	if (left)
+		fill(glyph, 0, box_stroke_start(cell_height, left), vertical_band_right,
+		     box_stroke_start(cell_height, left) + left, 0xff);
+	if (right)
+		fill(glyph, vertical_band_left, box_stroke_start(cell_height, right), cell_width,
+		     box_stroke_start(cell_height, right) + right, 0xff);
+}
+
+static bool within_half_thickness(double offset, double half_thickness)
+{
+	return offset >= -half_thickness && offset <= half_thickness;
+}
+
+typedef bool (*sample_coverage_check)(double sample_x, double sample_y, const void *shape_geometry);
+
+static void rasterise_supersampled_coverage(struct kmscon_glyph *glyph,
+					    sample_coverage_check sample_is_covered,
+					    const void *shape_geometry)
+{
+	unsigned int cell_width = glyph->buf.width;
+	unsigned int cell_height = glyph->buf.height;
+	unsigned int pixel_x, pixel_y, sample_column, sample_row, covered_samples;
+
+	for (pixel_y = 0; pixel_y < cell_height; pixel_y++) {
+		for (pixel_x = 0; pixel_x < cell_width; pixel_x++) {
+			covered_samples = 0;
+			for (sample_row = 0; sample_row < COVERAGE_SUPERSAMPLING; sample_row++)
+				for (sample_column = 0; sample_column < COVERAGE_SUPERSAMPLING;
+				     sample_column++)
+					covered_samples += sample_is_covered(
+						pixel_x + (sample_column + 0.5) /
+								  COVERAGE_SUPERSAMPLING,
+						pixel_y +
+							(sample_row + 0.5) / COVERAGE_SUPERSAMPLING,
+						shape_geometry);
+			if (covered_samples)
+				glyph->buf.data[pixel_y * cell_width + pixel_x] =
+					covered_samples * 0xff /
+					(COVERAGE_SUPERSAMPLING * COVERAGE_SUPERSAMPLING);
+		}
+	}
+}
+
+struct box_arc_geometry {
+	double stroke_center_x;
+	double stroke_center_y;
+	double circle_x;
+	double circle_y;
+	double radius;
+	double half_thickness;
+	int toward_right;
+	int toward_down;
+};
+
+static bool arc_sample_covered(double sample_x, double sample_y, const void *shape_geometry)
+{
+	const struct box_arc_geometry *arc = shape_geometry;
+	bool beyond_circle_horizontally = (sample_x - arc->circle_x) * arc->toward_right >= 0;
+	bool beyond_circle_vertically = (sample_y - arc->circle_y) * arc->toward_down >= 0;
+	double inner_radius, outer_radius, distance_squared;
+
+	if (beyond_circle_horizontally && !beyond_circle_vertically)
+		return within_half_thickness(sample_y - arc->stroke_center_y, arc->half_thickness);
+	if (beyond_circle_vertically && !beyond_circle_horizontally)
+		return within_half_thickness(sample_x - arc->stroke_center_x, arc->half_thickness);
+	if (beyond_circle_horizontally && beyond_circle_vertically)
+		return false;
+	inner_radius = arc->radius > arc->half_thickness ? arc->radius - arc->half_thickness : 0;
+	outer_radius = arc->radius + arc->half_thickness;
+	distance_squared = (sample_x - arc->circle_x) * (sample_x - arc->circle_x) +
+			   (sample_y - arc->circle_y) * (sample_y - arc->circle_y);
+	return distance_squared >= inner_radius * inner_radius &&
+	       distance_squared <= outer_radius * outer_radius;
+}
+
+static void draw_box_arc(struct kmscon_glyph *glyph, uint32_t ch)
+{
+	unsigned int cell_width = glyph->buf.width;
+	unsigned int cell_height = glyph->buf.height;
+	unsigned int thickness = box_light_thickness(cell_width);
+	struct box_arc_geometry arc;
+	double room_horizontally, room_vertically;
+
+	arc.half_thickness = thickness / 2.0;
+	arc.stroke_center_x = box_stroke_start(cell_width, thickness) + arc.half_thickness;
+	arc.stroke_center_y = box_stroke_start(cell_height, thickness) + arc.half_thickness;
+	arc.toward_right = ch == 0x256d || ch == 0x2570 ? 1 : -1;
+	arc.toward_down = ch == 0x256d || ch == 0x256e ? 1 : -1;
+	room_horizontally =
+		arc.toward_right > 0 ? cell_width - arc.stroke_center_x : arc.stroke_center_x;
+	room_vertically =
+		arc.toward_down > 0 ? cell_height - arc.stroke_center_y : arc.stroke_center_y;
+	arc.radius = room_horizontally < room_vertically ? room_horizontally : room_vertically;
+	arc.circle_x = arc.stroke_center_x + arc.toward_right * arc.radius;
+	arc.circle_y = arc.stroke_center_y + arc.toward_down * arc.radius;
+	rasterise_supersampled_coverage(glyph, arc_sample_covered, &arc);
+}
+
 /**
  * kmscon_font_blocks_has_glyph:
  * @ch: Symbol to check
  *
- * Returns: true if @ch is a Block Element, drawn by kmscon_font_blocks_render()
+ * Returns: true if @ch is a Block Element or a solid Box Drawing line or arc,
+ * drawn by kmscon_font_blocks_render()
  */
 bool kmscon_font_blocks_has_glyph(uint32_t ch)
 {
-	return ch >= BLOCKS_FIRST && ch <= BLOCKS_LAST;
+	return (ch >= BLOCKS_FIRST && ch <= BLOCKS_LAST) || box_has_glyph(ch);
 }
 
 /**
  * kmscon_font_blocks_render:
  * @font: Font object, used for the cell size
- * @ch: Block Element to draw
+ * @ch: Block Element or Box Drawing symbol to draw
  *
- * Draws the Block Element @ch, with the cell size of @font.
+ * Draws @ch, with the cell size of @font.
  *
  * Returns: a new allocated glyph object on success, NULL on failure
  */
@@ -128,6 +390,15 @@ struct kmscon_glyph *kmscon_font_blocks_render(struct kmscon_font *font, uint32_
 	glyph->double_width = false;
 	glyph->buf.width = w;
 	glyph->buf.height = h;
+
+	if (ch >= ARC_FIRST && ch <= ARC_LAST) {
+		draw_box_arc(glyph, ch);
+		return glyph;
+	}
+	if (box_has_glyph(ch)) {
+		draw_box_lines(glyph, box_arms[ch - BOX_FIRST]);
+		return glyph;
+	}
 
 	switch (ch) {
 	case 0x2580: // ▀ Upper Half Block
