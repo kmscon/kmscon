@@ -48,6 +48,13 @@ test_bbulk = executable(
 )
 test('test_bbulk', test_bbulk)
 
+test_font_blocks = executable(
+    'test_font_blocks',
+    'test_font_blocks.c',
+    include_directories: src_inc,
+)
+test('test_font_blocks', test_font_blocks)
+
 test_asciinema = executable(
     'test_asciinema',
     'test_asciinema.c',
