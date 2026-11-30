@@ -1,3 +1,4 @@
+# Note: differs from the C libtsm 4.x: modes 9/1000, 1002/1003 and 1006/1016 are independent, and the mouse callback is only called when the effective mode changes
 in "\e[?9h"
 mouse press left cell=0,0 mods=shift+ctrl
 mouse release left cell=0,0

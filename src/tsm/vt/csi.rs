@@ -350,42 +350,45 @@ impl<H: Handler> Core<H> {
                     }
                 }
                 9 | 1000 => {
-                    self.mouse.protocol = match (set, mode) {
-                        (false, _) => MouseProtocol::None,
-                        (true, 9) => MouseProtocol::X10,
-                        _ => MouseProtocol::Vt200,
-                    };
-                    self.mouse.tracking = MouseTracking::Button;
-                    self.handler.mouse_mode(self.mouse.tracking, false);
+                    let track = if mode == 9 { MouseProtocol::X10 } else { MouseProtocol::Vt200 };
+                    if set {
+                        self.mouse.track = track;
+                    } else if self.mouse.track == track {
+                        self.mouse.track = MouseProtocol::None;
+                    }
+                    self.update_mouse();
                 }
                 1002 | 1003 => {
-                    self.mouse.tracking = if matches!(self.mouse.protocol, MouseProtocol::X10 | MouseProtocol::Vt200) {
-                        MouseTracking::Button
-                    } else if !set {
-                        MouseTracking::Disabled
-                    } else if mode == 1002 {
-                        MouseTracking::Button
-                    } else {
-                        MouseTracking::Any
-                    };
-                    if self.mouse.protocol != MouseProtocol::None {
-                        let pixels = self.mouse.protocol == MouseProtocol::Pixel;
-                        self.handler.mouse_mode(self.mouse.tracking, pixels);
+                    let motion = if mode == 1002 { MouseTracking::Button } else { MouseTracking::Any };
+                    if set {
+                        self.mouse.motion = motion;
+                    } else if self.mouse.motion == motion {
+                        self.mouse.motion = MouseTracking::Disabled;
                     }
+                    self.update_mouse();
                 }
                 1006 | 1016 => {
-                    let protocol = if mode == 1006 { MouseProtocol::Sgr } else { MouseProtocol::Pixel };
-                    self.mouse.protocol = if set { protocol } else { MouseProtocol::None };
-                    if !set || self.mouse.tracking != MouseTracking::Disabled {
-                        let pixels = mode == 1016 && set;
-                        self.handler.mouse_mode(self.mouse.tracking, pixels);
+                    let encoding = if mode == 1006 { MouseProtocol::Sgr } else { MouseProtocol::Pixel };
+                    if set {
+                        self.mouse.encoding = encoding;
+                    } else if self.mouse.encoding == encoding {
+                        self.mouse.encoding = MouseProtocol::None;
                     }
+                    self.update_mouse();
                 }
                 2004 => self.bracketed_paste = set,
                 // DECANM, DECCOLM, DECSCLM, cursor blinking, DECPFF, DECPEX
                 // and unknown modes are ignored
                 _ => {}
             }
+        }
+    }
+
+    /// Recomputes the effective mouse mode and notifies the handler if it changed.
+    fn update_mouse(&mut self) {
+        if self.mouse.update() {
+            let pixels = self.mouse.protocol == MouseProtocol::Pixel;
+            self.handler.mouse_mode(self.mouse.tracking, pixels);
         }
     }
 

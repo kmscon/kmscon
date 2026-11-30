@@ -115,10 +115,49 @@ pub struct MouseEvent {
 
 #[derive(Copy, Clone, Default, Debug)]
 pub(super) struct MouseState {
+    /// Effective protocol, derived from the modes below by [`MouseState::update`].
     pub protocol: MouseProtocol,
+    /// Effective tracking, derived from the modes below by [`MouseState::update`].
     pub tracking: MouseTracking,
+    /// DECSET 9/1000, 1002/1003 and 1006/1016 are independent modes, as in
+    /// xterm: the order in which they are set does not matter.
+    /// Tracking mode: `None`, `X10` or `Vt200`.
+    pub track: MouseProtocol,
+    /// Motion mode: `Disabled`, `Button` or `Any`.
+    pub motion: MouseTracking,
+    /// Encoding: `None`, `Sgr` or `Pixel`.
+    pub encoding: MouseProtocol,
     /// Last cell reported for a move, to drop duplicates.
     pub last: (u32, u32),
+}
+
+impl MouseState {
+    /// Derives `protocol` and `tracking` from the independent modes.
+    /// Returns `true` if they changed.
+    pub fn update(&mut self) -> bool {
+        let mut protocol = if self.encoding != MouseProtocol::None { self.encoding } else { self.track };
+        // an encoding alone (e.g. only 1006 set) does not enable reporting
+        if self.track == MouseProtocol::None && self.motion == MouseTracking::Disabled {
+            protocol = MouseProtocol::None;
+        }
+
+        let tracking = if matches!(protocol, MouseProtocol::X10 | MouseProtocol::Vt200) {
+            MouseTracking::Button
+        } else if self.motion != MouseTracking::Disabled {
+            self.motion
+        } else if self.track != MouseProtocol::None {
+            MouseTracking::Button
+        } else {
+            MouseTracking::Disabled
+        };
+
+        if (protocol, tracking) == (self.protocol, self.tracking) {
+            return false;
+        }
+        self.protocol = protocol;
+        self.tracking = tracking;
+        true
+    }
 }
 
 impl<H: Handler> Vte<H> {

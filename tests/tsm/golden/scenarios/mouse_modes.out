@@ -1,4 +1,5 @@
 > in "\e[?1002h"
+< mouse-cb mode=1002 pixels=0
 > dump state
 state
   size 80x24 cursor 0,0
@@ -26,11 +27,9 @@ state
   default e5e5e5/000000
   erase e5e5e5/000000 -
 > in "\e[?1002h"
-< mouse-cb mode=1002 pixels=0
 > in "\e[?1003h"
-< mouse-cb mode=1002 pixels=0
 > in "\e[?1000l"
-< mouse-cb mode=1002 pixels=0
+< mouse-cb mode=1003 pixels=0
 > dump state
 state
   size 80x24 cursor 0,0
@@ -44,9 +43,8 @@ state
   default e5e5e5/000000
   erase e5e5e5/000000 -
 > in "\e[?1006h"
-< mouse-cb mode=1002 pixels=0
-> in "\e[?1003h"
 < mouse-cb mode=1003 pixels=0
+> in "\e[?1003h"
 > dump state
 state
   size 80x24 cursor 0,0
@@ -62,7 +60,6 @@ state
 > in "\e[?1003l"
 < mouse-cb mode=0 pixels=0
 > in "\e[?1006l"
-< mouse-cb mode=0 pixels=0
 > dump state
 state
   size 80x24 cursor 0,0
@@ -76,6 +73,7 @@ state
   default e5e5e5/000000
   erase e5e5e5/000000 -
 > in "\e[?1002h\e[?1006h"
+< mouse-cb mode=1002 pixels=0
 < mouse-cb mode=1002 pixels=0
 > in "\e[?1016h"
 < mouse-cb mode=1002 pixels=1
@@ -109,9 +107,8 @@ state
   erase e5e5e5/000000 -
 > in "\e[?9h\e[?1003h"
 < mouse-cb mode=1002 pixels=0
-< mouse-cb mode=1002 pixels=0
 > in "\e[?9l"
-< mouse-cb mode=1002 pixels=0
+< mouse-cb mode=1003 pixels=0
 > dump state
 state
   size 80x24 cursor 0,0
