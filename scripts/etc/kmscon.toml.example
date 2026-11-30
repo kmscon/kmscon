@@ -73,6 +73,8 @@
 #enabled = true
 # Invert the mouse wheel direction
 #natural-scrolling = false
+# Swap the left and right mouse buttons, for left-handed use
+#swap-buttons = false
 
 [keys]
 # Keyboard shortcuts: modifiers and a key, separated by "+", like "Ctrl+Shift+c".

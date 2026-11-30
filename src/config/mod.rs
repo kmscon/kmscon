@@ -248,6 +248,7 @@ pub struct Config {
     // [mouse]
     pub mouse: bool,
     pub natural_scrolling: bool,
+    pub swap_buttons: bool,
 
     // [keys]
     pub keys: Keys,
@@ -309,6 +310,7 @@ impl Default for Config {
             repeat_interval: 50,
             mouse: true,
             natural_scrolling: false,
+            swap_buttons: false,
             keys: Keys::default(),
             fbcon_vt_switch: true,
             drm: true,

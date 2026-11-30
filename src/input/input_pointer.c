@@ -189,6 +189,10 @@ void pointer_dev_button(struct input_dev *dev, uint16_t code, int32_t value)
 	if (value > 1)
 		return;
 
+	/* Swap the left and right buttons, for left-handed use. */
+	if (dev->input->swap_buttons && (code == BTN_LEFT || code == BTN_RIGHT))
+		code = code == BTN_LEFT ? BTN_RIGHT : BTN_LEFT;
+
 	switch (code) {
 	case BTN_LEFT:
 		if (pressed) {

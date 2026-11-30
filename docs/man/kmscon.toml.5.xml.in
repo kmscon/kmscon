@@ -294,6 +294,12 @@ layout = "fr"
           <para>Invert the direction of the mouse wheel. (default: false)</para>
         </listitem>
       </varlistentry>
+      <varlistentry>
+        <term><varname>swap-buttons</varname></term>
+        <listitem>
+          <para>Swap the left and right mouse buttons, for left-handed use. (default: false)</para>
+        </listitem>
+      </varlistentry>
     </variablelist>
   </refsect1>
 

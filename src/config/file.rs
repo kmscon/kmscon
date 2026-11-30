@@ -328,6 +328,7 @@ impl<'a, 'b> Reader<'a, 'b> {
                     match k {
                         "enabled" => set(&mut c.mouse, self.bool(v)),
                         "natural-scrolling" => set(&mut c.natural_scrolling, self.bool(v)),
+                        "swap-buttons" => set(&mut c.swap_buttons, self.bool(v)),
                         _ => return false,
                     }
                     true
@@ -540,6 +541,7 @@ repeat-interval = 30
 [mouse]
 enabled = false
 natural-scrolling = true
+swap-buttons = true
 
 [keys]
 scroll-up = "Ctrl+Shift+Up"
@@ -596,7 +598,7 @@ background = "#101010"
         assert_eq!(c.xkb_keymap.as_deref(), Some("/etc/keymap.xkb"));
         assert_eq!(c.xkb_compose_file.as_deref(), Some("/etc/Compose"));
         assert_eq!((c.repeat_delay, c.repeat_interval), (300, 30));
-        assert!(!c.mouse && c.natural_scrolling);
+        assert!(!c.mouse && c.natural_scrolling && c.swap_buttons);
         assert_eq!(c.keys.scroll_up, Grab::new(&[(CONTROL | SHIFT, 0xff52)]));
         assert_eq!(c.keys.zoom_in, Grab::new(&[(CONTROL, 0x2b), (CONTROL, 0xffab)]));
         assert_eq!(c.keys.lock, Grab::default());

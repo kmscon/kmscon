@@ -107,6 +107,7 @@ struct kmscon_conf {
 	/* [mouse] */
 	bool mouse;
 	bool natural_scrolling;
+	bool swap_buttons;
 
 	/* [keys] */
 	bool fbcon_compat;

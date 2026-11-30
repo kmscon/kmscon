@@ -133,6 +133,7 @@ struct input {
 
 	bool mouse_enabled;
 	bool natural_scrolling;
+	bool swap_buttons;
 	struct shl_hook *pointer_hook;
 	int32_t pointer_max_x;
 	int32_t pointer_max_y;
