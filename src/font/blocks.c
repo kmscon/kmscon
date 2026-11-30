@@ -51,6 +51,7 @@ enum box_stroke_weight {
 	BOX_NONE = 0,
 	BOX_LIGHT = 1,
 	BOX_HEAVY = 2,
+	BOX_DOUBLE = 3,
 };
 
 #define BOX_ARMS(up, right, down, left)                                                            \
@@ -64,90 +65,119 @@ enum box_arm_shift {
 };
 
 static const uint8_t box_arms[BOX_LAST - BOX_FIRST + 1] = {
-	[0x00] = BOX_ARMS(NONE, LIGHT, NONE, LIGHT),   // ─
-	[0x01] = BOX_ARMS(NONE, HEAVY, NONE, HEAVY),   // ━
-	[0x02] = BOX_ARMS(LIGHT, NONE, LIGHT, NONE),   // │
-	[0x03] = BOX_ARMS(HEAVY, NONE, HEAVY, NONE),   // ┃
-	[0x0c] = BOX_ARMS(NONE, LIGHT, LIGHT, NONE),   // ┌
-	[0x0d] = BOX_ARMS(NONE, HEAVY, LIGHT, NONE),   // ┍
-	[0x0e] = BOX_ARMS(NONE, LIGHT, HEAVY, NONE),   // ┎
-	[0x0f] = BOX_ARMS(NONE, HEAVY, HEAVY, NONE),   // ┏
-	[0x10] = BOX_ARMS(NONE, NONE, LIGHT, LIGHT),   // ┐
-	[0x11] = BOX_ARMS(NONE, NONE, LIGHT, HEAVY),   // ┑
-	[0x12] = BOX_ARMS(NONE, NONE, HEAVY, LIGHT),   // ┒
-	[0x13] = BOX_ARMS(NONE, NONE, HEAVY, HEAVY),   // ┓
-	[0x14] = BOX_ARMS(LIGHT, LIGHT, NONE, NONE),   // └
-	[0x15] = BOX_ARMS(LIGHT, HEAVY, NONE, NONE),   // ┕
-	[0x16] = BOX_ARMS(HEAVY, LIGHT, NONE, NONE),   // ┖
-	[0x17] = BOX_ARMS(HEAVY, HEAVY, NONE, NONE),   // ┗
-	[0x18] = BOX_ARMS(LIGHT, NONE, NONE, LIGHT),   // ┘
-	[0x19] = BOX_ARMS(LIGHT, NONE, NONE, HEAVY),   // ┙
-	[0x1a] = BOX_ARMS(HEAVY, NONE, NONE, LIGHT),   // ┚
-	[0x1b] = BOX_ARMS(HEAVY, NONE, NONE, HEAVY),   // ┛
-	[0x1c] = BOX_ARMS(LIGHT, LIGHT, LIGHT, NONE),  // ├
-	[0x1d] = BOX_ARMS(LIGHT, HEAVY, LIGHT, NONE),  // ┝
-	[0x1e] = BOX_ARMS(HEAVY, LIGHT, LIGHT, NONE),  // ┞
-	[0x1f] = BOX_ARMS(LIGHT, LIGHT, HEAVY, NONE),  // ┟
-	[0x20] = BOX_ARMS(HEAVY, LIGHT, HEAVY, NONE),  // ┠
-	[0x21] = BOX_ARMS(HEAVY, HEAVY, LIGHT, NONE),  // ┡
-	[0x22] = BOX_ARMS(LIGHT, HEAVY, HEAVY, NONE),  // ┢
-	[0x23] = BOX_ARMS(HEAVY, HEAVY, HEAVY, NONE),  // ┣
-	[0x24] = BOX_ARMS(LIGHT, NONE, LIGHT, LIGHT),  // ┤
-	[0x25] = BOX_ARMS(LIGHT, NONE, LIGHT, HEAVY),  // ┥
-	[0x26] = BOX_ARMS(HEAVY, NONE, LIGHT, LIGHT),  // ┦
-	[0x27] = BOX_ARMS(LIGHT, NONE, HEAVY, LIGHT),  // ┧
-	[0x28] = BOX_ARMS(HEAVY, NONE, HEAVY, LIGHT),  // ┨
-	[0x29] = BOX_ARMS(HEAVY, NONE, LIGHT, HEAVY),  // ┩
-	[0x2a] = BOX_ARMS(LIGHT, NONE, HEAVY, HEAVY),  // ┪
-	[0x2b] = BOX_ARMS(HEAVY, NONE, HEAVY, HEAVY),  // ┫
-	[0x2c] = BOX_ARMS(NONE, LIGHT, LIGHT, LIGHT),  // ┬
-	[0x2d] = BOX_ARMS(NONE, LIGHT, LIGHT, HEAVY),  // ┭
-	[0x2e] = BOX_ARMS(NONE, HEAVY, LIGHT, LIGHT),  // ┮
-	[0x2f] = BOX_ARMS(NONE, HEAVY, LIGHT, HEAVY),  // ┯
-	[0x30] = BOX_ARMS(NONE, LIGHT, HEAVY, LIGHT),  // ┰
-	[0x31] = BOX_ARMS(NONE, LIGHT, HEAVY, HEAVY),  // ┱
-	[0x32] = BOX_ARMS(NONE, HEAVY, HEAVY, LIGHT),  // ┲
-	[0x33] = BOX_ARMS(NONE, HEAVY, HEAVY, HEAVY),  // ┳
-	[0x34] = BOX_ARMS(LIGHT, LIGHT, NONE, LIGHT),  // ┴
-	[0x35] = BOX_ARMS(LIGHT, LIGHT, NONE, HEAVY),  // ┵
-	[0x36] = BOX_ARMS(LIGHT, HEAVY, NONE, LIGHT),  // ┶
-	[0x37] = BOX_ARMS(LIGHT, HEAVY, NONE, HEAVY),  // ┷
-	[0x38] = BOX_ARMS(HEAVY, LIGHT, NONE, LIGHT),  // ┸
-	[0x39] = BOX_ARMS(HEAVY, LIGHT, NONE, HEAVY),  // ┹
-	[0x3a] = BOX_ARMS(HEAVY, HEAVY, NONE, LIGHT),  // ┺
-	[0x3b] = BOX_ARMS(HEAVY, HEAVY, NONE, HEAVY),  // ┻
-	[0x3c] = BOX_ARMS(LIGHT, LIGHT, LIGHT, LIGHT), // ┼
-	[0x3d] = BOX_ARMS(LIGHT, LIGHT, LIGHT, HEAVY), // ┽
-	[0x3e] = BOX_ARMS(LIGHT, HEAVY, LIGHT, LIGHT), // ┾
-	[0x3f] = BOX_ARMS(LIGHT, HEAVY, LIGHT, HEAVY), // ┿
-	[0x40] = BOX_ARMS(HEAVY, LIGHT, LIGHT, LIGHT), // ╀
-	[0x41] = BOX_ARMS(LIGHT, LIGHT, HEAVY, LIGHT), // ╁
-	[0x42] = BOX_ARMS(HEAVY, LIGHT, HEAVY, LIGHT), // ╂
-	[0x43] = BOX_ARMS(HEAVY, LIGHT, LIGHT, HEAVY), // ╃
-	[0x44] = BOX_ARMS(HEAVY, HEAVY, LIGHT, LIGHT), // ╄
-	[0x45] = BOX_ARMS(LIGHT, LIGHT, HEAVY, HEAVY), // ╅
-	[0x46] = BOX_ARMS(LIGHT, HEAVY, HEAVY, LIGHT), // ╆
-	[0x47] = BOX_ARMS(HEAVY, HEAVY, LIGHT, HEAVY), // ╇
-	[0x48] = BOX_ARMS(LIGHT, HEAVY, HEAVY, HEAVY), // ╈
-	[0x49] = BOX_ARMS(HEAVY, LIGHT, HEAVY, HEAVY), // ╉
-	[0x4a] = BOX_ARMS(HEAVY, HEAVY, HEAVY, LIGHT), // ╊
-	[0x4b] = BOX_ARMS(HEAVY, HEAVY, HEAVY, HEAVY), // ╋
-	[0x6d] = BOX_ARMS(NONE, LIGHT, LIGHT, NONE),   // ╭
-	[0x6e] = BOX_ARMS(NONE, NONE, LIGHT, LIGHT),   // ╮
-	[0x6f] = BOX_ARMS(LIGHT, NONE, NONE, LIGHT),   // ╯
-	[0x70] = BOX_ARMS(LIGHT, LIGHT, NONE, NONE),   // ╰
-	[0x74] = BOX_ARMS(NONE, NONE, NONE, LIGHT),    // ╴
-	[0x75] = BOX_ARMS(LIGHT, NONE, NONE, NONE),    // ╵
-	[0x76] = BOX_ARMS(NONE, LIGHT, NONE, NONE),    // ╶
-	[0x77] = BOX_ARMS(NONE, NONE, LIGHT, NONE),    // ╷
-	[0x78] = BOX_ARMS(NONE, NONE, NONE, HEAVY),    // ╸
-	[0x79] = BOX_ARMS(HEAVY, NONE, NONE, NONE),    // ╹
-	[0x7a] = BOX_ARMS(NONE, HEAVY, NONE, NONE),    // ╺
-	[0x7b] = BOX_ARMS(NONE, NONE, HEAVY, NONE),    // ╻
-	[0x7c] = BOX_ARMS(NONE, HEAVY, NONE, LIGHT),   // ╼
-	[0x7d] = BOX_ARMS(LIGHT, NONE, HEAVY, NONE),   // ╽
-	[0x7e] = BOX_ARMS(NONE, LIGHT, NONE, HEAVY),   // ╾
-	[0x7f] = BOX_ARMS(HEAVY, NONE, LIGHT, NONE),   // ╿
+	[0x00] = BOX_ARMS(NONE, LIGHT, NONE, LIGHT),	   // ─
+	[0x01] = BOX_ARMS(NONE, HEAVY, NONE, HEAVY),	   // ━
+	[0x02] = BOX_ARMS(LIGHT, NONE, LIGHT, NONE),	   // │
+	[0x03] = BOX_ARMS(HEAVY, NONE, HEAVY, NONE),	   // ┃
+	[0x0c] = BOX_ARMS(NONE, LIGHT, LIGHT, NONE),	   // ┌
+	[0x0d] = BOX_ARMS(NONE, HEAVY, LIGHT, NONE),	   // ┍
+	[0x0e] = BOX_ARMS(NONE, LIGHT, HEAVY, NONE),	   // ┎
+	[0x0f] = BOX_ARMS(NONE, HEAVY, HEAVY, NONE),	   // ┏
+	[0x10] = BOX_ARMS(NONE, NONE, LIGHT, LIGHT),	   // ┐
+	[0x11] = BOX_ARMS(NONE, NONE, LIGHT, HEAVY),	   // ┑
+	[0x12] = BOX_ARMS(NONE, NONE, HEAVY, LIGHT),	   // ┒
+	[0x13] = BOX_ARMS(NONE, NONE, HEAVY, HEAVY),	   // ┓
+	[0x14] = BOX_ARMS(LIGHT, LIGHT, NONE, NONE),	   // └
+	[0x15] = BOX_ARMS(LIGHT, HEAVY, NONE, NONE),	   // ┕
+	[0x16] = BOX_ARMS(HEAVY, LIGHT, NONE, NONE),	   // ┖
+	[0x17] = BOX_ARMS(HEAVY, HEAVY, NONE, NONE),	   // ┗
+	[0x18] = BOX_ARMS(LIGHT, NONE, NONE, LIGHT),	   // ┘
+	[0x19] = BOX_ARMS(LIGHT, NONE, NONE, HEAVY),	   // ┙
+	[0x1a] = BOX_ARMS(HEAVY, NONE, NONE, LIGHT),	   // ┚
+	[0x1b] = BOX_ARMS(HEAVY, NONE, NONE, HEAVY),	   // ┛
+	[0x1c] = BOX_ARMS(LIGHT, LIGHT, LIGHT, NONE),	   // ├
+	[0x1d] = BOX_ARMS(LIGHT, HEAVY, LIGHT, NONE),	   // ┝
+	[0x1e] = BOX_ARMS(HEAVY, LIGHT, LIGHT, NONE),	   // ┞
+	[0x1f] = BOX_ARMS(LIGHT, LIGHT, HEAVY, NONE),	   // ┟
+	[0x20] = BOX_ARMS(HEAVY, LIGHT, HEAVY, NONE),	   // ┠
+	[0x21] = BOX_ARMS(HEAVY, HEAVY, LIGHT, NONE),	   // ┡
+	[0x22] = BOX_ARMS(LIGHT, HEAVY, HEAVY, NONE),	   // ┢
+	[0x23] = BOX_ARMS(HEAVY, HEAVY, HEAVY, NONE),	   // ┣
+	[0x24] = BOX_ARMS(LIGHT, NONE, LIGHT, LIGHT),	   // ┤
+	[0x25] = BOX_ARMS(LIGHT, NONE, LIGHT, HEAVY),	   // ┥
+	[0x26] = BOX_ARMS(HEAVY, NONE, LIGHT, LIGHT),	   // ┦
+	[0x27] = BOX_ARMS(LIGHT, NONE, HEAVY, LIGHT),	   // ┧
+	[0x28] = BOX_ARMS(HEAVY, NONE, HEAVY, LIGHT),	   // ┨
+	[0x29] = BOX_ARMS(HEAVY, NONE, LIGHT, HEAVY),	   // ┩
+	[0x2a] = BOX_ARMS(LIGHT, NONE, HEAVY, HEAVY),	   // ┪
+	[0x2b] = BOX_ARMS(HEAVY, NONE, HEAVY, HEAVY),	   // ┫
+	[0x2c] = BOX_ARMS(NONE, LIGHT, LIGHT, LIGHT),	   // ┬
+	[0x2d] = BOX_ARMS(NONE, LIGHT, LIGHT, HEAVY),	   // ┭
+	[0x2e] = BOX_ARMS(NONE, HEAVY, LIGHT, LIGHT),	   // ┮
+	[0x2f] = BOX_ARMS(NONE, HEAVY, LIGHT, HEAVY),	   // ┯
+	[0x30] = BOX_ARMS(NONE, LIGHT, HEAVY, LIGHT),	   // ┰
+	[0x31] = BOX_ARMS(NONE, LIGHT, HEAVY, HEAVY),	   // ┱
+	[0x32] = BOX_ARMS(NONE, HEAVY, HEAVY, LIGHT),	   // ┲
+	[0x33] = BOX_ARMS(NONE, HEAVY, HEAVY, HEAVY),	   // ┳
+	[0x34] = BOX_ARMS(LIGHT, LIGHT, NONE, LIGHT),	   // ┴
+	[0x35] = BOX_ARMS(LIGHT, LIGHT, NONE, HEAVY),	   // ┵
+	[0x36] = BOX_ARMS(LIGHT, HEAVY, NONE, LIGHT),	   // ┶
+	[0x37] = BOX_ARMS(LIGHT, HEAVY, NONE, HEAVY),	   // ┷
+	[0x38] = BOX_ARMS(HEAVY, LIGHT, NONE, LIGHT),	   // ┸
+	[0x39] = BOX_ARMS(HEAVY, LIGHT, NONE, HEAVY),	   // ┹
+	[0x3a] = BOX_ARMS(HEAVY, HEAVY, NONE, LIGHT),	   // ┺
+	[0x3b] = BOX_ARMS(HEAVY, HEAVY, NONE, HEAVY),	   // ┻
+	[0x3c] = BOX_ARMS(LIGHT, LIGHT, LIGHT, LIGHT),	   // ┼
+	[0x3d] = BOX_ARMS(LIGHT, LIGHT, LIGHT, HEAVY),	   // ┽
+	[0x3e] = BOX_ARMS(LIGHT, HEAVY, LIGHT, LIGHT),	   // ┾
+	[0x3f] = BOX_ARMS(LIGHT, HEAVY, LIGHT, HEAVY),	   // ┿
+	[0x40] = BOX_ARMS(HEAVY, LIGHT, LIGHT, LIGHT),	   // ╀
+	[0x41] = BOX_ARMS(LIGHT, LIGHT, HEAVY, LIGHT),	   // ╁
+	[0x42] = BOX_ARMS(HEAVY, LIGHT, HEAVY, LIGHT),	   // ╂
+	[0x43] = BOX_ARMS(HEAVY, LIGHT, LIGHT, HEAVY),	   // ╃
+	[0x44] = BOX_ARMS(HEAVY, HEAVY, LIGHT, LIGHT),	   // ╄
+	[0x45] = BOX_ARMS(LIGHT, LIGHT, HEAVY, HEAVY),	   // ╅
+	[0x46] = BOX_ARMS(LIGHT, HEAVY, HEAVY, LIGHT),	   // ╆
+	[0x47] = BOX_ARMS(HEAVY, HEAVY, LIGHT, HEAVY),	   // ╇
+	[0x48] = BOX_ARMS(LIGHT, HEAVY, HEAVY, HEAVY),	   // ╈
+	[0x49] = BOX_ARMS(HEAVY, LIGHT, HEAVY, HEAVY),	   // ╉
+	[0x4a] = BOX_ARMS(HEAVY, HEAVY, HEAVY, LIGHT),	   // ╊
+	[0x4b] = BOX_ARMS(HEAVY, HEAVY, HEAVY, HEAVY),	   // ╋
+	[0x50] = BOX_ARMS(NONE, DOUBLE, NONE, DOUBLE),	   // ═
+	[0x51] = BOX_ARMS(DOUBLE, NONE, DOUBLE, NONE),	   // ║
+	[0x52] = BOX_ARMS(NONE, DOUBLE, LIGHT, NONE),	   // ╒
+	[0x53] = BOX_ARMS(NONE, LIGHT, DOUBLE, NONE),	   // ╓
+	[0x54] = BOX_ARMS(NONE, DOUBLE, DOUBLE, NONE),	   // ╔
+	[0x55] = BOX_ARMS(NONE, NONE, LIGHT, DOUBLE),	   // ╕
+	[0x56] = BOX_ARMS(NONE, NONE, DOUBLE, LIGHT),	   // ╖
+	[0x57] = BOX_ARMS(NONE, NONE, DOUBLE, DOUBLE),	   // ╗
+	[0x58] = BOX_ARMS(LIGHT, DOUBLE, NONE, NONE),	   // ╘
+	[0x59] = BOX_ARMS(DOUBLE, LIGHT, NONE, NONE),	   // ╙
+	[0x5a] = BOX_ARMS(DOUBLE, DOUBLE, NONE, NONE),	   // ╚
+	[0x5b] = BOX_ARMS(LIGHT, NONE, NONE, DOUBLE),	   // ╛
+	[0x5c] = BOX_ARMS(DOUBLE, NONE, NONE, LIGHT),	   // ╜
+	[0x5d] = BOX_ARMS(DOUBLE, NONE, NONE, DOUBLE),	   // ╝
+	[0x5e] = BOX_ARMS(LIGHT, DOUBLE, LIGHT, NONE),	   // ╞
+	[0x5f] = BOX_ARMS(DOUBLE, LIGHT, DOUBLE, NONE),	   // ╟
+	[0x60] = BOX_ARMS(DOUBLE, DOUBLE, DOUBLE, NONE),   // ╠
+	[0x61] = BOX_ARMS(LIGHT, NONE, LIGHT, DOUBLE),	   // ╡
+	[0x62] = BOX_ARMS(DOUBLE, NONE, DOUBLE, LIGHT),	   // ╢
+	[0x63] = BOX_ARMS(DOUBLE, NONE, DOUBLE, DOUBLE),   // ╣
+	[0x64] = BOX_ARMS(NONE, DOUBLE, LIGHT, DOUBLE),	   // ╤
+	[0x65] = BOX_ARMS(NONE, LIGHT, DOUBLE, LIGHT),	   // ╥
+	[0x66] = BOX_ARMS(NONE, DOUBLE, DOUBLE, DOUBLE),   // ╦
+	[0x67] = BOX_ARMS(LIGHT, DOUBLE, NONE, DOUBLE),	   // ╧
+	[0x68] = BOX_ARMS(DOUBLE, LIGHT, NONE, LIGHT),	   // ╨
+	[0x69] = BOX_ARMS(DOUBLE, DOUBLE, NONE, DOUBLE),   // ╩
+	[0x6a] = BOX_ARMS(LIGHT, DOUBLE, LIGHT, DOUBLE),   // ╪
+	[0x6b] = BOX_ARMS(DOUBLE, LIGHT, DOUBLE, LIGHT),   // ╫
+	[0x6c] = BOX_ARMS(DOUBLE, DOUBLE, DOUBLE, DOUBLE), // ╬
+	[0x6d] = BOX_ARMS(NONE, LIGHT, LIGHT, NONE),	   // ╭
+	[0x6e] = BOX_ARMS(NONE, NONE, LIGHT, LIGHT),	   // ╮
+	[0x6f] = BOX_ARMS(LIGHT, NONE, NONE, LIGHT),	   // ╯
+	[0x70] = BOX_ARMS(LIGHT, LIGHT, NONE, NONE),	   // ╰
+	[0x74] = BOX_ARMS(NONE, NONE, NONE, LIGHT),	   // ╴
+	[0x75] = BOX_ARMS(LIGHT, NONE, NONE, NONE),	   // ╵
+	[0x76] = BOX_ARMS(NONE, LIGHT, NONE, NONE),	   // ╶
+	[0x77] = BOX_ARMS(NONE, NONE, LIGHT, NONE),	   // ╷
+	[0x78] = BOX_ARMS(NONE, NONE, NONE, HEAVY),	   // ╸
+	[0x79] = BOX_ARMS(HEAVY, NONE, NONE, NONE),	   // ╹
+	[0x7a] = BOX_ARMS(NONE, HEAVY, NONE, NONE),	   // ╺
+	[0x7b] = BOX_ARMS(NONE, NONE, HEAVY, NONE),	   // ╻
+	[0x7c] = BOX_ARMS(NONE, HEAVY, NONE, LIGHT),	   // ╼
+	[0x7d] = BOX_ARMS(LIGHT, NONE, HEAVY, NONE),	   // ╽
+	[0x7e] = BOX_ARMS(NONE, LIGHT, NONE, HEAVY),	   // ╾
+	[0x7f] = BOX_ARMS(HEAVY, NONE, LIGHT, NONE),	   // ╿
 };
 
 #define QUAD_UL 0x1
@@ -266,6 +296,122 @@ static void draw_box_lines(struct kmscon_glyph *glyph, uint8_t arms)
 	if (right)
 		fill(glyph, vertical_band_left, box_stroke_start(cell_height, right), cell_width,
 		     box_stroke_start(cell_height, right) + right, 0xff);
+}
+
+struct box_cross_section {
+	unsigned int low_stroke_start;
+	unsigned int low_stroke_end;
+	unsigned int high_stroke_start;
+	unsigned int high_stroke_end;
+};
+
+static struct box_cross_section
+box_cross_section_for(unsigned int cell_size, unsigned int light_thickness, unsigned int weight)
+{
+	struct box_cross_section section;
+	unsigned int stroke_start;
+
+	if (weight == BOX_NONE) {
+		section.low_stroke_start = section.low_stroke_end = cell_size / 2;
+		section.high_stroke_start = section.high_stroke_end = cell_size / 2;
+	} else if (weight == BOX_DOUBLE) {
+		stroke_start = box_stroke_start(cell_size, 3 * light_thickness);
+		section.low_stroke_start = stroke_start;
+		section.low_stroke_end = stroke_start + light_thickness;
+		section.high_stroke_start = stroke_start + 2 * light_thickness;
+		section.high_stroke_end = stroke_start + 3 * light_thickness;
+	} else {
+		stroke_start = box_stroke_start(cell_size, weight * light_thickness);
+		section.low_stroke_start = section.high_stroke_start = stroke_start;
+		section.low_stroke_end = section.high_stroke_end =
+			stroke_start + weight * light_thickness;
+	}
+	return section;
+}
+
+static bool double_arm_stroke_reaches_far(unsigned int arm_weight, unsigned int opposite_weight,
+					  unsigned int perpendicular_low_weight,
+					  unsigned int perpendicular_high_weight, bool high_stroke)
+{
+	bool perpendicular_is_double =
+		perpendicular_low_weight == BOX_DOUBLE || perpendicular_high_weight == BOX_DOUBLE;
+	bool perpendicular_runs_through = perpendicular_low_weight && perpendicular_high_weight;
+
+	if (!perpendicular_is_double)
+		return true;
+	if (perpendicular_runs_through)
+		return arm_weight != BOX_DOUBLE && opposite_weight;
+	if (arm_weight != BOX_DOUBLE)
+		return true;
+	return high_stroke != (perpendicular_high_weight != BOX_NONE);
+}
+
+static void draw_double_arm(struct kmscon_glyph *glyph, bool horizontal, bool on_high_side,
+			    unsigned int arm_weight, unsigned int opposite_weight,
+			    unsigned int perpendicular_low_weight,
+			    unsigned int perpendicular_high_weight)
+{
+	unsigned int cell_width = glyph->buf.width;
+	unsigned int cell_height = glyph->buf.height;
+	unsigned int along_size = horizontal ? cell_width : cell_height;
+	unsigned int across_size = horizontal ? cell_height : cell_width;
+	unsigned int light_thickness = box_light_thickness(cell_width);
+	unsigned int perpendicular_weight = perpendicular_low_weight > perpendicular_high_weight
+						    ? perpendicular_low_weight
+						    : perpendicular_high_weight;
+	struct box_cross_section arm_section =
+		box_cross_section_for(across_size, light_thickness, arm_weight);
+	struct box_cross_section perpendicular_section =
+		box_cross_section_for(along_size, light_thickness, perpendicular_weight);
+	unsigned int stroke_count = arm_weight == BOX_DOUBLE ? 2 : 1;
+	unsigned int stroke_index, across_start, across_end, along_start, along_end;
+	bool reaches_far;
+
+	if (!arm_weight)
+		return;
+	for (stroke_index = 0; stroke_index < stroke_count; stroke_index++) {
+		across_start =
+			stroke_index ? arm_section.high_stroke_start : arm_section.low_stroke_start;
+		across_end =
+			stroke_index ? arm_section.high_stroke_end : arm_section.low_stroke_end;
+		reaches_far = double_arm_stroke_reaches_far(
+			arm_weight, opposite_weight, perpendicular_low_weight,
+			perpendicular_high_weight, stroke_index);
+		if (on_high_side) {
+			along_start = reaches_far ? perpendicular_section.low_stroke_start
+						  : perpendicular_section.high_stroke_start;
+			along_end = along_size;
+		} else {
+			along_start = 0;
+			along_end = reaches_far ? perpendicular_section.high_stroke_end
+						: perpendicular_section.low_stroke_end;
+		}
+		if (horizontal)
+			fill(glyph, along_start, across_start, along_end, across_end, 0xff);
+		else
+			fill(glyph, across_start, along_start, across_end, along_end, 0xff);
+	}
+}
+
+static bool box_arms_have_double(uint8_t arms)
+{
+	return box_arm_weight(arms, BOX_ARM_UP) == BOX_DOUBLE ||
+	       box_arm_weight(arms, BOX_ARM_RIGHT) == BOX_DOUBLE ||
+	       box_arm_weight(arms, BOX_ARM_DOWN) == BOX_DOUBLE ||
+	       box_arm_weight(arms, BOX_ARM_LEFT) == BOX_DOUBLE;
+}
+
+static void draw_box_lines_with_doubles(struct kmscon_glyph *glyph, uint8_t arms)
+{
+	unsigned int up = box_arm_weight(arms, BOX_ARM_UP);
+	unsigned int right = box_arm_weight(arms, BOX_ARM_RIGHT);
+	unsigned int down = box_arm_weight(arms, BOX_ARM_DOWN);
+	unsigned int left = box_arm_weight(arms, BOX_ARM_LEFT);
+
+	draw_double_arm(glyph, false, false, up, down, left, right);
+	draw_double_arm(glyph, false, true, down, up, left, right);
+	draw_double_arm(glyph, true, false, left, right, up, down);
+	draw_double_arm(glyph, true, true, right, left, up, down);
 }
 
 static void draw_box_dashes(struct kmscon_glyph *glyph, uint32_t ch)
@@ -432,6 +578,10 @@ struct kmscon_glyph *kmscon_font_blocks_render(struct kmscon_font *font, uint32_
 	}
 	if (box_is_dashed(ch)) {
 		draw_box_dashes(glyph, ch);
+		return glyph;
+	}
+	if (box_has_glyph(ch) && box_arms_have_double(box_arms[ch - BOX_FIRST])) {
+		draw_box_lines_with_doubles(glyph, box_arms[ch - BOX_FIRST]);
 		return glyph;
 	}
 	if (box_has_glyph(ch)) {

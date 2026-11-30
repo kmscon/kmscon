@@ -61,7 +61,8 @@ static void test_coverage_of_box_drawing(void)
 	assert(kmscon_font_blocks_has_glyph(0x2504));
 	assert(kmscon_font_blocks_has_glyph(0x250b));
 	assert(kmscon_font_blocks_has_glyph(0x254f));
-	assert(!kmscon_font_blocks_has_glyph(0x2550));
+	assert(kmscon_font_blocks_has_glyph(0x2550));
+	assert(kmscon_font_blocks_has_glyph(0x256c));
 	assert(!kmscon_font_blocks_has_glyph(0x2571));
 	assert(!kmscon_font_blocks_has_glyph(0x24ff));
 }
@@ -229,11 +230,114 @@ static void test_dashes_tile_evenly_and_align_with_lines(void)
 	}
 }
 
+static void test_double_lines_join_between_cells(void)
+{
+	static const uint32_t double_up_symbols[] = {0x2551, 0x2559, 0x255a, 0x255c, 0x255d,
+						     0x255f, 0x2560, 0x2562, 0x2563, 0x2568,
+						     0x2569, 0x256b, 0x256c};
+	static const uint32_t double_left_symbols[] = {0x2550, 0x2555, 0x2557, 0x255b, 0x255d,
+						       0x2561, 0x2563, 0x2564, 0x2566, 0x2567,
+						       0x2569, 0x256a, 0x256c};
+	static const uint32_t light_up_symbols[] = {0x2558, 0x255b, 0x255e, 0x2561, 0x2567, 0x256a};
+	static const uint32_t light_left_symbols[] = {0x2556, 0x255c, 0x2562,
+						      0x2565, 0x2568, 0x256b};
+	unsigned int size_index, symbol_index;
+
+	for (size_index = 0; size_index < sizeof(cell_sizes) / sizeof(cell_sizes[0]);
+	     size_index++) {
+		unsigned int cell_width = cell_sizes[size_index][0];
+		unsigned int cell_height = cell_sizes[size_index][1];
+		struct kmscon_glyph *double_vertical =
+			render_symbol(cell_width, cell_height, 0x2551);
+		struct kmscon_glyph *double_horizontal =
+			render_symbol(cell_width, cell_height, 0x2550);
+		struct kmscon_glyph *light_vertical =
+			render_symbol(cell_width, cell_height, 0x2502);
+		struct kmscon_glyph *light_horizontal =
+			render_symbol(cell_width, cell_height, 0x2500);
+
+		for (symbol_index = 0;
+		     symbol_index < sizeof(double_up_symbols) / sizeof(double_up_symbols[0]);
+		     symbol_index++) {
+			struct kmscon_glyph *joined = render_symbol(
+				cell_width, cell_height, double_up_symbols[symbol_index]);
+
+			assert_same_row(double_vertical, cell_height - 1, joined, 0);
+			free(joined);
+		}
+		for (symbol_index = 0;
+		     symbol_index < sizeof(double_left_symbols) / sizeof(double_left_symbols[0]);
+		     symbol_index++) {
+			struct kmscon_glyph *joined = render_symbol(
+				cell_width, cell_height, double_left_symbols[symbol_index]);
+
+			assert_same_column(double_horizontal, cell_width - 1, joined, 0);
+			free(joined);
+		}
+		for (symbol_index = 0;
+		     symbol_index < sizeof(light_up_symbols) / sizeof(light_up_symbols[0]);
+		     symbol_index++) {
+			struct kmscon_glyph *joined = render_symbol(cell_width, cell_height,
+								    light_up_symbols[symbol_index]);
+
+			assert_same_row(light_vertical, cell_height - 1, joined, 0);
+			free(joined);
+		}
+		for (symbol_index = 0;
+		     symbol_index < sizeof(light_left_symbols) / sizeof(light_left_symbols[0]);
+		     symbol_index++) {
+			struct kmscon_glyph *joined = render_symbol(
+				cell_width, cell_height, light_left_symbols[symbol_index]);
+
+			assert_same_column(light_horizontal, cell_width - 1, joined, 0);
+			free(joined);
+		}
+		free(double_vertical);
+		free(double_horizontal);
+		free(light_vertical);
+		free(light_horizontal);
+	}
+}
+
+static void test_double_cross_has_open_centre(void)
+{
+	unsigned int size_index;
+
+	for (size_index = 0; size_index < sizeof(cell_sizes) / sizeof(cell_sizes[0]);
+	     size_index++) {
+		unsigned int cell_width = cell_sizes[size_index][0];
+		unsigned int cell_height = cell_sizes[size_index][1];
+		struct kmscon_glyph *double_cross = render_symbol(cell_width, cell_height, 0x256c);
+		struct kmscon_glyph *double_vertical =
+			render_symbol(cell_width, cell_height, 0x2551);
+		struct kmscon_glyph *double_horizontal =
+			render_symbol(cell_width, cell_height, 0x2550);
+		unsigned int light_thickness = box_light_thickness(cell_width);
+		unsigned int gap_column =
+			box_stroke_start(cell_width, 3 * light_thickness) + light_thickness;
+		unsigned int gap_row =
+			box_stroke_start(cell_height, 3 * light_thickness) + light_thickness;
+		unsigned int column, row;
+
+		for (row = 0; row < cell_height; row++)
+			for (column = 0; column < cell_width; column++)
+				if (pixel_at(double_cross, column, row))
+					assert(pixel_at(double_vertical, column, row) ||
+					       pixel_at(double_horizontal, column, row));
+		assert(!pixel_at(double_cross, gap_column, gap_row));
+		free(double_cross);
+		free(double_vertical);
+		free(double_horizontal);
+	}
+}
+
 int main(void)
 {
 	test_coverage_of_box_drawing();
 	test_vertical_lines_join_between_rows();
 	test_horizontal_lines_join_between_columns();
 	test_dashes_tile_evenly_and_align_with_lines();
+	test_double_lines_join_between_cells();
+	test_double_cross_has_open_centre();
 	return 0;
 }
