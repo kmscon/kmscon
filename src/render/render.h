@@ -56,7 +56,7 @@ int render_register(const struct render_ops *ops);
 void render_unregister(const struct render_ops *ops);
 
 int render_new(struct render **out, const char *backend, enum Orientation orientation,
-	       struct display *disp);
+	       struct display *disp, bool hw_cursor);
 void render_ref(struct render *rdr);
 void render_unref(struct render *rdr);
 
@@ -81,7 +81,6 @@ int render_draw_pointer(struct render *rdr, unsigned int x, unsigned int y);
 int render_render(struct render *rdr);
 void render_show_cursor(struct render *rdr, int32_t x, int32_t y);
 void render_hide_cursor(struct render *rdr);
-int render_setup_cursor(struct render *rdr);
 void render_refresh_cursor(struct render *rdr);
 void render_destroy_cursor(struct render *rdr);
 bool render_has_hw_cursor(struct render *rdr);

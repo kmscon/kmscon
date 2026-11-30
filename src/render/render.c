@@ -141,11 +141,17 @@ static int new_render(struct render *render, const char *backend)
  * @out: A pointer to the new render is stored here
  * @backend: Backend to use or NULL for default backend
  * @orientation: Orientation to use for output
+ * @disp: Display to render to
+ * @hw_cursor: Use the HW cursor of the display for the pointer
+ *
+ * If @hw_cursor is true, the HW cursor is created when a font is set with
+ * render_set(). If the display has no HW cursor, the render falls back to
+ * drawing the pointer in software with render_draw_pointer().
  *
  * Returns: 0 on success, error code on failure
  */
 int render_new(struct render **out, const char *backend, enum Orientation orientation,
-	       struct display *disp)
+	       struct display *disp, bool hw_cursor)
 {
 	struct render *text;
 	int ret;
@@ -160,6 +166,7 @@ int render_new(struct render **out, const char *backend, enum Orientation orient
 	}
 
 	text->orientation = orientation;
+	text->hw_cursor = hw_cursor;
 
 	ret = new_render(text, backend);
 	if (ret) {
@@ -692,30 +699,24 @@ static uint32_t *generate_ibeam_cursor(unsigned int font_height, unsigned int *w
 	return pixels;
 }
 
-/**
- * render_setup_cursor:
- * @rdr: valid render object
- *
+/*
  * Generate an I-beam pointer matching the font size and orientation of the
  * render, and upload it as the HW cursor of the display. If the display has no
- * HW cursor, the pointer must be drawn in software with render_draw_pointer().
- *
- * Returns: 0 on success, negative error code on failure.
+ * HW cursor, fall back to software for the lifetime of the render.
  */
-int render_setup_cursor(struct render *rdr)
+static void setup_cursor(struct render *rdr)
 {
 	bool rotate;
 	unsigned int beam_h, beam_w;
 	uint32_t *pixels;
 	int ret;
 
-	if (!rdr || !rdr->font)
-		return -EINVAL;
-
 	rotate = rdr->orientation == OR_LEFT || rdr->orientation == OR_RIGHT;
 	pixels = generate_ibeam_cursor(FONT_HEIGHT(rdr), &beam_w, &beam_h, rotate);
-	if (!pixels)
-		return -ENOMEM;
+	if (!pixels) {
+		rdr->hw_cursor = false;
+		return;
+	}
 
 	ret = display_setup_cursor(rdr->disp, pixels, beam_w, beam_h, beam_w / 2, beam_h / 2);
 	free(pixels);
@@ -726,9 +727,7 @@ int render_setup_cursor(struct render *rdr)
 		rdr->hw_cursor = false;
 	} else {
 		log_debug("HW cursor enabled for display %s", display_name(rdr->disp));
-		rdr->hw_cursor = true;
 	}
-	return ret;
 }
 
 /**
@@ -736,15 +735,16 @@ int render_setup_cursor(struct render *rdr)
  * @rdr: valid render object
  *
  * Re-generate the HW cursor, after a font or orientation change, or if another
- * user of the display replaced it. Does nothing if HW cursor is not in use.
+ * user of the display replaced it. Does nothing if HW cursor is not in use, or
+ * if no font is set yet.
  */
 void render_refresh_cursor(struct render *rdr)
 {
-	if (!rdr || !rdr->hw_cursor)
+	if (!rdr || !rdr->hw_cursor || !rdr->font)
 		return;
 
 	display_destroy_cursor(rdr->disp);
-	render_setup_cursor(rdr);
+	setup_cursor(rdr);
 }
 
 /**
@@ -779,5 +779,5 @@ void render_hide_cursor(struct render *rdr)
 /* Whether the pointer is displayed with the HW cursor */
 bool render_has_hw_cursor(struct render *rdr)
 {
-	return rdr && rdr->hw_cursor;
+	return rdr && rdr->hw_cursor && rdr->font;
 }

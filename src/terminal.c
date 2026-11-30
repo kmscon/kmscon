@@ -754,7 +754,8 @@ int terminal_add_display(struct kmscon_terminal *term, struct display *disp)
 	else
 		be = "bbulk";
 
-	ret = render_new(&scr->rdr, be, orientation, scr->disp);
+	ret = render_new(&scr->rdr, be, orientation, scr->disp,
+			 term->conf->mouse && !term->conf->soft_cursor);
 	if (ret) {
 		log_error("cannot create text-renderer");
 		goto err_cb;
@@ -763,9 +764,6 @@ int terminal_add_display(struct kmscon_terminal *term, struct display *disp)
 	dlist_link(&term->screens, &scr->list);
 
 	terminal_update_size_notify(term);
-
-	if (term->conf->mouse && !term->conf->soft_cursor)
-		render_setup_cursor(scr->rdr);
 
 	log_notice("Display %s[%s] with backend [%s] text renderer [%s] font engine [%s] Cursor "
 		   "[%s]\n",
