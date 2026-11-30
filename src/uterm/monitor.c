@@ -65,6 +65,8 @@ struct uterm_monitor {
 	struct udev *udev;
 	struct udev_monitor *umon;
 	struct ev_fd *umon_fd;
+	struct udev_monitor *kernel_uevent_monitor;
+	struct ev_fd *kernel_uevent_fd;
 
 	char *seat_name;
 	struct dlist devices;
@@ -498,12 +500,123 @@ static void monitor_udev_event(struct ev_fd *fd, int mask, void *data)
 	}
 }
 
+static bool monitor_has_drm_device(struct uterm_monitor *mon)
+{
+	struct uterm_monitor_dev *known_device;
+
+	dlist_for_each_entry(known_device, &mon->devices, list)
+	{
+		if (known_device->type == UTERM_MONITOR_DRM)
+			return true;
+	}
+	return false;
+}
+
+static void monitor_kernel_uevent(struct ev_fd *fd, int mask, void *data)
+{
+	struct uterm_monitor *mon = data;
+	struct udev_device *kernel_device;
+	const char *action;
+
+	if (mask & (EV_HUP | EV_ERR)) {
+		log_warn("kernel uevent monitor closed unexpectedly");
+		return;
+	}
+
+	while ((kernel_device = udev_monitor_receive_device(mon->kernel_uevent_monitor))) {
+		action = udev_device_get_action(kernel_device);
+		if (action && !strcmp(action, "remove"))
+			monitor_udev_remove(mon, kernel_device);
+		else if (action && !strcmp(action, "add") && !monitor_has_drm_device(mon))
+			monitor_udev_add(mon, kernel_device);
+		udev_device_unref(kernel_device);
+	}
+}
+
+struct netlink_subsystem_filter {
+	const char *subsystem;
+	const char *devtype;
+};
+
+static const struct netlink_subsystem_filter udev_event_filters[] = {
+	{"drm", "drm_minor"},
+	{"graphics", NULL},
+	{"input", NULL},
+};
+
+static const struct netlink_subsystem_filter kernel_uevent_filters[] = {
+	{"drm", "drm_minor"},
+};
+
+static int monitor_listen_netlink(struct uterm_monitor *mon, const char *netlink_group,
+				  const struct netlink_subsystem_filter *filters,
+				  size_t filter_count, ev_fd_cb event_callback,
+				  struct udev_monitor **out_udev_monitor,
+				  struct ev_fd **out_event_fd)
+{
+	struct udev_monitor *udev_monitor;
+	size_t filter_index;
+	int ret, netlink_fd, fd_flags;
+
+	udev_monitor = udev_monitor_new_from_netlink(mon->udev, netlink_group);
+	if (!udev_monitor) {
+		log_err("cannot create %s monitor", netlink_group);
+		return -EFAULT;
+	}
+
+	for (filter_index = 0; filter_index < filter_count; ++filter_index) {
+		ret = udev_monitor_filter_add_match_subsystem_devtype(
+			udev_monitor, filters[filter_index].subsystem,
+			filters[filter_index].devtype);
+		if (ret) {
+			errno = -ret;
+			log_err("cannot add %s monitor filter (%d): %m", netlink_group, ret);
+			ret = -EFAULT;
+			goto err_monitor;
+		}
+	}
+
+	ret = udev_monitor_enable_receiving(udev_monitor);
+	if (ret) {
+		errno = -ret;
+		log_err("cannot start %s monitor (%d): %m", netlink_group, ret);
+		ret = -EFAULT;
+		goto err_monitor;
+	}
+
+	netlink_fd = udev_monitor_get_fd(udev_monitor);
+	if (netlink_fd < 0) {
+		log_err("cannot get %s monitor fd", netlink_group);
+		ret = -EFAULT;
+		goto err_monitor;
+	}
+
+	fd_flags = fcntl(netlink_fd, F_GETFL);
+	if (fd_flags < 0 || fcntl(netlink_fd, F_SETFL, fd_flags | O_NONBLOCK)) {
+		log_err("cannot make %s monitor fd non-blocking", netlink_group);
+		ret = -EFAULT;
+		goto err_monitor;
+	}
+
+	ret = ev_eloop_new_fd(mon->eloop, out_event_fd, netlink_fd, EV_READABLE, event_callback,
+			      mon);
+	if (ret)
+		goto err_monitor;
+
+	*out_udev_monitor = udev_monitor;
+	return 0;
+
+err_monitor:
+	udev_monitor_unref(udev_monitor);
+	return ret;
+}
+
 SHL_EXPORT
 int uterm_monitor_new(struct uterm_monitor **out, struct ev_eloop *eloop, const char *name,
 		      struct uterm_monitor_cb *cb, void *data)
 {
 	struct uterm_monitor *mon;
-	int ret, ufd, set;
+	int ret;
 
 	if (!out || !eloop || !cb)
 		return -EINVAL;
@@ -529,77 +642,22 @@ int uterm_monitor_new(struct uterm_monitor **out, struct ev_eloop *eloop, const 
 		goto err_udev;
 	}
 
-	mon->umon = udev_monitor_new_from_netlink(mon->udev, "udev");
-	if (!mon->umon) {
-		log_err("cannot create udev monitor");
-		ret = -EFAULT;
-		goto err_free_name;
-	}
-
-	ret = udev_monitor_filter_add_match_subsystem_devtype(mon->umon, "drm", "drm_minor");
-	if (ret) {
-		errno = -ret;
-		log_err("cannot add udev filter (%d): %m", ret);
-		ret = -EFAULT;
-		goto err_umon;
-	}
-
-	ret = udev_monitor_filter_add_match_subsystem_devtype(mon->umon, "graphics", NULL);
-	if (ret) {
-		errno = -ret;
-		log_err("cannot add udev filter (%d): %m", ret);
-		ret = -EFAULT;
-		goto err_umon;
-	}
-
-	ret = udev_monitor_filter_add_match_subsystem_devtype(mon->umon, "input", NULL);
-	if (ret) {
-		errno = -ret;
-		log_err("cannot add udev filter (%d): %m", ret);
-		ret = -EFAULT;
-		goto err_umon;
-	}
-
-	ret = udev_monitor_enable_receiving(mon->umon);
-	if (ret) {
-		errno = -ret;
-		log_err("cannot start udev monitor (%d): %m", ret);
-		ret = -EFAULT;
-		goto err_umon;
-	}
-
-	ufd = udev_monitor_get_fd(mon->umon);
-	if (ufd < 0) {
-		log_err("cannot get udev monitor fd");
-		ret = -EFAULT;
-		goto err_umon;
-	}
-
-	set = fcntl(ufd, F_GETFL);
-	if (set < 0) {
-		log_err("cannot get udev monitor fd flags");
-		ret = -EFAULT;
-		goto err_umon;
-	}
-
-	set |= O_NONBLOCK;
-	ret = fcntl(ufd, F_SETFL, set);
-	if (ret != 0) {
-		log_err("cannot set udev monitor fd flags");
-		ret = -EFAULT;
-		goto err_umon;
-	}
-
-	ret = ev_eloop_new_fd(mon->eloop, &mon->umon_fd, ufd, EV_READABLE, monitor_udev_event, mon);
+	ret = monitor_listen_netlink(mon, "udev", udev_event_filters,
+				     sizeof(udev_event_filters) / sizeof(*udev_event_filters),
+				     monitor_udev_event, &mon->umon, &mon->umon_fd);
 	if (ret)
-		goto err_umon;
+		goto err_free_name;
+
+	if (monitor_listen_netlink(mon, "kernel", kernel_uevent_filters,
+				   sizeof(kernel_uevent_filters) / sizeof(*kernel_uevent_filters),
+				   monitor_kernel_uevent, &mon->kernel_uevent_monitor,
+				   &mon->kernel_uevent_fd))
+		log_warning("cannot follow DRM cards that appear while udev is not running");
 
 	ev_eloop_ref(mon->eloop);
 	*out = mon;
 	return 0;
 
-err_umon:
-	udev_monitor_unref(mon->umon);
 err_free_name:
 	free(mon->seat_name);
 err_udev:
@@ -629,6 +687,10 @@ void uterm_monitor_unref(struct uterm_monitor *mon)
 
 	ev_eloop_rm_fd(mon->umon_fd);
 	udev_monitor_unref(mon->umon);
+	if (mon->kernel_uevent_monitor) {
+		ev_eloop_rm_fd(mon->kernel_uevent_fd);
+		udev_monitor_unref(mon->kernel_uevent_monitor);
+	}
 	udev_unref(mon->udev);
 	ev_eloop_unref(mon->eloop);
 
