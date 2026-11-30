@@ -202,9 +202,14 @@ static void draw_quadrants(struct kmscon_glyph *glyph, uint8_t quad)
 		fill(glyph, w / 2, h / 2, w, h, 0xff);
 }
 
+static bool box_is_dashed(uint32_t ch)
+{
+	return (ch >= 0x2504 && ch <= 0x250b) || (ch >= 0x254c && ch <= 0x254f);
+}
+
 static bool box_has_glyph(uint32_t ch)
 {
-	return ch >= BOX_FIRST && ch <= BOX_LAST && box_arms[ch - BOX_FIRST];
+	return ch >= BOX_FIRST && ch <= BOX_LAST && (box_arms[ch - BOX_FIRST] || box_is_dashed(ch));
 }
 
 static unsigned int box_arm_weight(uint8_t arms, enum box_arm_shift arm_shift)
@@ -261,6 +266,36 @@ static void draw_box_lines(struct kmscon_glyph *glyph, uint8_t arms)
 	if (right)
 		fill(glyph, vertical_band_left, box_stroke_start(cell_height, right), cell_width,
 		     box_stroke_start(cell_height, right) + right, 0xff);
+}
+
+static void draw_box_dashes(struct kmscon_glyph *glyph, uint32_t ch)
+{
+	unsigned int cell_width = glyph->buf.width;
+	unsigned int cell_height = glyph->buf.height;
+	unsigned int pattern_index = ch >= 0x254c ? ch - 0x254c : ch - 0x2504;
+	unsigned int dash_count = ch >= 0x254c ? 2 : pattern_index < 4 ? 3 : 4;
+	bool vertical = pattern_index & 0x2;
+	unsigned int weight = pattern_index & 0x1 ? BOX_HEAVY : BOX_LIGHT;
+	unsigned int thickness = box_stroke_thickness(cell_width, weight);
+	unsigned int dash_length_axis = vertical ? cell_height : cell_width;
+	unsigned int stroke_start =
+		box_stroke_start(vertical ? cell_width : cell_height, thickness);
+	unsigned int dash_index, dash_start, dash_end;
+
+	for (dash_index = 0; dash_index < dash_count; dash_index++) {
+		dash_start = ((4 * dash_index + 1) * dash_length_axis + 2 * dash_count) /
+			     (4 * dash_count);
+		dash_end = ((4 * dash_index + 3) * dash_length_axis + 2 * dash_count) /
+			   (4 * dash_count);
+		if (dash_end <= dash_start)
+			dash_end = dash_start + 1;
+		if (vertical)
+			fill(glyph, stroke_start, dash_start, stroke_start + thickness, dash_end,
+			     0xff);
+		else
+			fill(glyph, dash_start, stroke_start, dash_end, stroke_start + thickness,
+			     0xff);
+	}
 }
 
 static bool within_half_thickness(double offset, double half_thickness)
@@ -393,6 +428,10 @@ struct kmscon_glyph *kmscon_font_blocks_render(struct kmscon_font *font, uint32_
 
 	if (ch >= ARC_FIRST && ch <= ARC_LAST) {
 		draw_box_arc(glyph, ch);
+		return glyph;
+	}
+	if (box_is_dashed(ch)) {
+		draw_box_dashes(glyph, ch);
 		return glyph;
 	}
 	if (box_has_glyph(ch)) {

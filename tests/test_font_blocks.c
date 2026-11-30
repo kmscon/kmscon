@@ -58,7 +58,9 @@ static void test_coverage_of_box_drawing(void)
 	assert(kmscon_font_blocks_has_glyph(0x2570));
 	assert(kmscon_font_blocks_has_glyph(0x257f));
 	assert(kmscon_font_blocks_has_glyph(0x2588));
-	assert(!kmscon_font_blocks_has_glyph(0x2504));
+	assert(kmscon_font_blocks_has_glyph(0x2504));
+	assert(kmscon_font_blocks_has_glyph(0x250b));
+	assert(kmscon_font_blocks_has_glyph(0x254f));
 	assert(!kmscon_font_blocks_has_glyph(0x2550));
 	assert(!kmscon_font_blocks_has_glyph(0x2571));
 	assert(!kmscon_font_blocks_has_glyph(0x24ff));
@@ -133,10 +135,105 @@ static void test_horizontal_lines_join_between_columns(void)
 	}
 }
 
+static bool column_has_ink(const struct kmscon_glyph *glyph, unsigned int column)
+{
+	unsigned int row;
+
+	for (row = 0; row < glyph->buf.height; row++)
+		if (pixel_at(glyph, column, row))
+			return true;
+	return false;
+}
+
+static unsigned int count_ink_runs(const struct kmscon_glyph *glyph, bool vertical,
+				   unsigned int *longest_gap, unsigned int *shortest_gap)
+{
+	unsigned int length = vertical ? glyph->buf.height : glyph->buf.width;
+	unsigned int position, runs = 0, gap = 0, leading_gap = 0;
+	bool previous_ink = false, seen_ink = false;
+
+	*longest_gap = 0;
+	*shortest_gap = length;
+	for (position = 0; position < length; position++) {
+		bool ink =
+			vertical ? row_has_ink(glyph, position) : column_has_ink(glyph, position);
+
+		if (ink && !previous_ink) {
+			runs++;
+			if (seen_ink) {
+				if (gap > *longest_gap)
+					*longest_gap = gap;
+				if (gap < *shortest_gap)
+					*shortest_gap = gap;
+			} else {
+				leading_gap = gap;
+			}
+			seen_ink = true;
+			gap = 0;
+		}
+		if (!ink)
+			gap++;
+		previous_ink = ink;
+	}
+	gap += leading_gap;
+	if (gap > *longest_gap)
+		*longest_gap = gap;
+	if (gap < *shortest_gap)
+		*shortest_gap = gap;
+	return runs;
+}
+
+static void test_dashes_tile_evenly_and_align_with_lines(void)
+{
+	static const struct {
+		uint32_t dashed_symbol;
+		uint32_t solid_symbol;
+		bool vertical;
+		unsigned int dash_count;
+	} dash_patterns[] = {
+		{0x2504, 0x2500, false, 3}, {0x2505, 0x2501, false, 3}, {0x2506, 0x2502, true, 3},
+		{0x2507, 0x2503, true, 3},  {0x2508, 0x2500, false, 4}, {0x2509, 0x2501, false, 4},
+		{0x250a, 0x2502, true, 4},  {0x250b, 0x2503, true, 4},	{0x254c, 0x2500, false, 2},
+		{0x254d, 0x2501, false, 2}, {0x254e, 0x2502, true, 2},	{0x254f, 0x2503, true, 2},
+	};
+	unsigned int size_index, pattern_index, position, longest_gap, shortest_gap;
+
+	for (size_index = 0; size_index < sizeof(cell_sizes) / sizeof(cell_sizes[0]);
+	     size_index++) {
+		unsigned int cell_width = cell_sizes[size_index][0];
+		unsigned int cell_height = cell_sizes[size_index][1];
+
+		for (pattern_index = 0;
+		     pattern_index < sizeof(dash_patterns) / sizeof(dash_patterns[0]);
+		     pattern_index++) {
+			struct kmscon_glyph *dashed =
+				render_symbol(cell_width, cell_height,
+					      dash_patterns[pattern_index].dashed_symbol);
+			struct kmscon_glyph *solid = render_symbol(
+				cell_width, cell_height, dash_patterns[pattern_index].solid_symbol);
+			bool vertical = dash_patterns[pattern_index].vertical;
+
+			assert(count_ink_runs(dashed, vertical, &longest_gap, &shortest_gap) ==
+			       dash_patterns[pattern_index].dash_count);
+			assert(longest_gap - shortest_gap <= 1);
+			for (position = 0; position < (vertical ? cell_height : cell_width);
+			     position++) {
+				if (vertical && row_has_ink(dashed, position))
+					assert_same_row(dashed, position, solid, position);
+				if (!vertical && column_has_ink(dashed, position))
+					assert_same_column(dashed, position, solid, position);
+			}
+			free(dashed);
+			free(solid);
+		}
+	}
+}
+
 int main(void)
 {
 	test_coverage_of_box_drawing();
 	test_vertical_lines_join_between_rows();
 	test_horizontal_lines_join_between_columns();
+	test_dashes_tile_evenly_and_align_with_lines();
 	return 0;
 }
