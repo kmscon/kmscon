@@ -224,6 +224,7 @@ void render_unref(struct render *text)
  * This makes the render @rdr use the font @font. You
  * can drop your reference to the font after calling this.
  * This calls render_unset() first to remove all previous associations.
+ * The HW cursor, if in use, is re-generated to match the new font size.
  * None of the arguments can be NULL!
  * If this function fails then you must assume that no font will be set
  * and the object is invalid.
@@ -251,6 +252,7 @@ int render_set(struct render *rdr, struct kmscon_font *font)
 		}
 	}
 	kmscon_font_ref(rdr->font);
+	render_refresh_cursor(rdr);
 	return 0;
 }
 
@@ -397,13 +399,19 @@ unsigned int render_get_font_height(struct render *rdr)
  *   - OR_UPSIDE_DOWN
  *   - OR_LEFT
  *
+ * The HW cursor, if in use, is re-generated to match the new orientation.
+ *
  * Returns: 0 on success, negative error code on failure.
  */
 int render_rotate(struct render *rdr, enum Orientation orientation)
 {
+	int ret = 0;
+
 	if (rdr->ops->rotate)
-		return rdr->ops->rotate(rdr, orientation);
-	return 0;
+		ret = rdr->ops->rotate(rdr, orientation);
+	if (!ret)
+		render_refresh_cursor(rdr);
+	return ret;
 }
 
 /**
