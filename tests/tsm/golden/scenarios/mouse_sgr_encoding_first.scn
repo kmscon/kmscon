@@ -1,0 +1,17 @@
+# from test_vte_mouse.c: test_mouse_sgr_drag_encoding_first
+# tmux enables the encoding first and the tracking modes after it:
+# 1000/1002 must not replace the SGR encoding set by 1006
+in "\e[?1006h\e[?1000h\e[?1002h"
+dump state
+mouse press left cell=0,0
+# drag with the left button held is reported as button 32
+mouse move 32 cell=4,0
+mouse release left cell=4,0
+# resetting the encoding falls back to the legacy one, tracking stays
+in "\e[?1006l"
+dump state
+mouse press left cell=0,0
+# an encoding alone does not enable reporting
+in "\e[?1000l\e[?1002l\e[?1006h"
+dump state
+mouse press left cell=0,0

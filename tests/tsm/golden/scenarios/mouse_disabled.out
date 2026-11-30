@@ -3,6 +3,7 @@
 > mouse move left cell=0,0
 < ret false
 > in "\e[?1002h"
+< mouse-cb mode=1002 pixels=0
 > mouse press left cell=0,0
 < ret false
 > in "\e[?1000h\e[!p"

@@ -20,7 +20,7 @@
 < write "\e[M !\xff"
 < ret true
 > in "\e[?9l\e[?1000h"
-< mouse-cb mode=1002 pixels=0
+< mouse-cb mode=0 pixels=0
 < mouse-cb mode=1002 pixels=0
 > mouse press left cell=4,5 mods=shift+meta+ctrl
 < write "\e[M<%&"
