@@ -19,6 +19,20 @@ int display_show_cursor(struct display *disp, int32_t x, int32_t y)
 {
 	return 0;
 }
+int display_hide_cursor(struct display *disp)
+{
+	return 0;
+}
+int display_setup_cursor(struct display *disp, const uint32_t *pixels, unsigned int width,
+			 unsigned int height, int hot_x, int hot_y)
+{
+	return -EOPNOTSUPP;
+}
+void display_destroy_cursor(struct display *disp) {}
+const char *display_name(struct display *disp)
+{
+	return "dummy";
+}
 unsigned int display_get_height(struct display *disp)
 {
 	return 0;
