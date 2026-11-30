@@ -589,3 +589,187 @@ void render_show_cursor(struct render *rdr, int32_t x, int32_t y)
 		break;
 	}
 }
+
+static inline uint32_t argb(uint8_t a, uint8_t r, uint8_t g, uint8_t b)
+{
+	return ((uint32_t)a << 24) | ((uint32_t)r << 16) | ((uint32_t)g << 8) | (uint32_t)b;
+}
+
+/*
+ * Thin I-beam: 1px stem, proportional top/bottom serifs, 1px outline halo.
+ * The shape is built into a boolean mask, then rendered in a single pass
+ * that fills white on the shape and a dark outline on any pixel adjacent
+ * to it (8-connected).
+ */
+static uint32_t *generate_ibeam_cursor(unsigned int font_height, unsigned int *width,
+				       unsigned int *height, bool rotate)
+{
+	unsigned int h, w;
+	int i, x, y, ny, nx, thk;
+	bool *shape, near;
+	uint32_t white, outline;
+	uint32_t *pixels;
+
+	h = font_height > 8 ? font_height : 8;
+	h = min(h, VIDEO_CURSOR_MAX_SIZE);
+	thk = 1 + (h / 16);
+	w = 2 * (h / 6) + 3 * thk;
+
+	white = argb(255, 255, 255, 255);
+	outline = argb(220, 0, 0, 0);
+
+	shape = calloc(w, h * sizeof(*shape));
+	if (!shape)
+		return NULL;
+
+	pixels = calloc(w, h * sizeof(*pixels));
+	if (!pixels) {
+		free(shape);
+		return NULL;
+	}
+
+	if (rotate) {
+		unsigned tmp = w;
+		w = h;
+		h = tmp;
+		/* vertical stem */
+		for (x = thk; x < w - thk; x++)
+			for (i = 0; i < thk; i++)
+				shape[x + ((h - thk) / 2) * w + i * w] = true;
+
+		/* Top and bottom serifs */
+		for (y = thk; y < h - thk; y++) {
+			for (i = 0; i < thk; i++) {
+				shape[i + thk + y * w] = true;
+				shape[w - i - 1 - thk + y * w] = true;
+			}
+		}
+	} else {
+		/* vertical stem */
+		for (y = thk; y < h - thk; y++)
+			for (i = 0; i < thk; i++)
+				shape[(w - thk) / 2 + y * w + i] = true;
+
+		/* Top and bottom serifs */
+		for (x = thk; x < w - thk; x++) {
+			for (i = 0; i < thk; i++) {
+				shape[w * (i + thk) + x] = true;
+				shape[(h - i - 1 - thk) * w + x] = true;
+			}
+		}
+	}
+
+	/* White fill on the shape, dark halo on 8-connected neighbors */
+	for (y = 0; y < h; y++) {
+		for (x = 0; x < w; x++) {
+			if (shape[y * w + x]) {
+				pixels[y * w + x] = white;
+				continue;
+			}
+			near = false;
+			for (ny = y - thk; ny <= y + thk && !near; ny++) {
+				for (nx = x - thk; nx <= x + thk && !near; nx++) {
+					if (ny >= 0 && ny < (int)h && nx >= 0 && nx < (int)w &&
+					    shape[ny * w + nx])
+						near = true;
+				}
+			}
+			if (near)
+				pixels[y * w + x] = outline;
+		}
+	}
+	free(shape);
+	*width = w;
+	*height = h;
+	return pixels;
+}
+
+/**
+ * render_setup_cursor:
+ * @rdr: valid render object
+ *
+ * Generate an I-beam pointer matching the font size and orientation of the
+ * render, and upload it as the HW cursor of the display. If the display has no
+ * HW cursor, the pointer must be drawn in software with render_draw_pointer().
+ *
+ * Returns: 0 on success, negative error code on failure.
+ */
+int render_setup_cursor(struct render *rdr)
+{
+	bool rotate;
+	unsigned int beam_h, beam_w;
+	uint32_t *pixels;
+	int ret;
+
+	if (!rdr || !rdr->font)
+		return -EINVAL;
+
+	rotate = rdr->orientation == OR_LEFT || rdr->orientation == OR_RIGHT;
+	pixels = generate_ibeam_cursor(FONT_HEIGHT(rdr), &beam_w, &beam_h, rotate);
+	if (!pixels)
+		return -ENOMEM;
+
+	ret = display_setup_cursor(rdr->disp, pixels, beam_w, beam_h, beam_w / 2, beam_h / 2);
+	free(pixels);
+
+	if (ret) {
+		log_debug("HW cursor not available for display %s, using software",
+			  display_name(rdr->disp));
+		rdr->hw_cursor = false;
+	} else {
+		log_debug("HW cursor enabled for display %s", display_name(rdr->disp));
+		rdr->hw_cursor = true;
+	}
+	return ret;
+}
+
+/**
+ * render_refresh_cursor:
+ * @rdr: valid render object
+ *
+ * Re-generate the HW cursor, after a font or orientation change, or if another
+ * user of the display replaced it. Does nothing if HW cursor is not in use.
+ */
+void render_refresh_cursor(struct render *rdr)
+{
+	if (!rdr || !rdr->hw_cursor)
+		return;
+
+	display_destroy_cursor(rdr->disp);
+	render_setup_cursor(rdr);
+}
+
+/**
+ * render_destroy_cursor:
+ * @rdr: valid render object
+ *
+ * Free the HW cursor of the display, if it is in use.
+ */
+void render_destroy_cursor(struct render *rdr)
+{
+	if (!rdr || !rdr->hw_cursor)
+		return;
+
+	display_destroy_cursor(rdr->disp);
+	rdr->hw_cursor = false;
+}
+
+/**
+ * render_hide_cursor:
+ * @rdr: valid render object
+ *
+ * Hide the HW cursor of the display, if it is in use.
+ */
+void render_hide_cursor(struct render *rdr)
+{
+	if (!rdr || !rdr->hw_cursor)
+		return;
+
+	display_hide_cursor(rdr->disp);
+}
+
+/* Whether the pointer is displayed with the HW cursor */
+bool render_has_hw_cursor(struct render *rdr)
+{
+	return rdr && rdr->hw_cursor;
+}

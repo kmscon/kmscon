@@ -64,7 +64,6 @@ struct screen {
 
 	bool config_enabled;
 	bool pending;
-	bool hw_cursor;
 	bool enabled;
 	bool scaled;
 };
@@ -168,7 +167,7 @@ static void scale_pointer(struct screen *scr, int32_t x, int32_t y, int32_t *sx,
 
 static void draw_pointer(struct screen *scr)
 {
-	if (!scr->term->pointer.visible || scr->hw_cursor || !scr->term->font)
+	if (!scr->term->pointer.visible || render_has_hw_cursor(scr->rdr) || !scr->term->font)
 		return;
 
 	if (scr->scaled) {
@@ -178,138 +177,6 @@ static void draw_pointer(struct screen *scr)
 		render_draw_pointer(scr->rdr, x, y);
 	} else
 		render_draw_pointer(scr->rdr, scr->term->pointer.x, scr->term->pointer.y);
-}
-
-static inline uint32_t argb(uint8_t a, uint8_t r, uint8_t g, uint8_t b)
-{
-	return ((uint32_t)a << 24) | ((uint32_t)r << 16) | ((uint32_t)g << 8) | (uint32_t)b;
-}
-
-/*
- * Thin I-beam: 1px stem, proportional top/bottom serifs, 1px outline halo.
- * The shape is built into a boolean mask, then rendered in a single pass
- * that fills white on the shape and a dark outline on any pixel adjacent
- * to it (8-connected).
- */
-static uint32_t *generate_ibeam_cursor(unsigned int font_height, unsigned int *width,
-				       unsigned int *height, bool rotate)
-{
-	unsigned int h, w;
-	int i, x, y, ny, nx, thk;
-	bool *shape, near;
-	uint32_t white, outline;
-	uint32_t *pixels;
-
-	h = font_height > 8 ? font_height : 8;
-	h = min(h, VIDEO_CURSOR_MAX_SIZE);
-	thk = 1 + (h / 16);
-	w = 2 * (h / 6) + 3 * thk;
-
-	white = argb(255, 255, 255, 255);
-	outline = argb(220, 0, 0, 0);
-
-	shape = calloc(w, h * sizeof(*shape));
-	if (!shape)
-		return NULL;
-
-	pixels = calloc(w, h * sizeof(*pixels));
-	if (!pixels) {
-		free(shape);
-		return NULL;
-	}
-
-	if (rotate) {
-		unsigned tmp = w;
-		w = h;
-		h = tmp;
-		/* vertical stem */
-		for (x = thk; x < w - thk; x++)
-			for (i = 0; i < thk; i++)
-				shape[x + ((h - thk) / 2) * w + i * w] = true;
-
-		/* Top and bottom serifs */
-		for (y = thk; y < h - thk; y++) {
-			for (i = 0; i < thk; i++) {
-				shape[i + thk + y * w] = true;
-				shape[w - i - 1 - thk + y * w] = true;
-			}
-		}
-	} else {
-		/* vertical stem */
-		for (y = thk; y < h - thk; y++)
-			for (i = 0; i < thk; i++)
-				shape[(w - thk) / 2 + y * w + i] = true;
-
-		/* Top and bottom serifs */
-		for (x = thk; x < w - thk; x++) {
-			for (i = 0; i < thk; i++) {
-				shape[w * (i + thk) + x] = true;
-				shape[(h - i - 1 - thk) * w + x] = true;
-			}
-		}
-	}
-
-	/* White fill on the shape, dark halo on 8-connected neighbors */
-	for (y = 0; y < h; y++) {
-		for (x = 0; x < w; x++) {
-			if (shape[y * w + x]) {
-				pixels[y * w + x] = white;
-				continue;
-			}
-			near = false;
-			for (ny = y - thk; ny <= y + thk && !near; ny++) {
-				for (nx = x - thk; nx <= x + thk && !near; nx++) {
-					if (ny >= 0 && ny < (int)h && nx >= 0 && nx < (int)w &&
-					    shape[ny * w + nx])
-						near = true;
-				}
-			}
-			if (near)
-				pixels[y * w + x] = outline;
-		}
-	}
-	free(shape);
-	*width = w;
-	*height = h;
-	return pixels;
-}
-
-static void setup_hw_cursor(struct screen *scr)
-{
-	enum Orientation orientation = render_get_orientation(scr->rdr);
-	unsigned int fh = render_get_font_height(scr->rdr);
-	bool rotate = orientation == OR_LEFT || orientation == OR_RIGHT;
-	unsigned int beam_h, beam_w;
-	uint32_t *pixels;
-	int ret;
-
-	if (!fh)
-		return;
-
-	pixels = generate_ibeam_cursor(fh, &beam_w, &beam_h, rotate);
-	if (!pixels)
-		return;
-
-	ret = display_setup_cursor(scr->disp, pixels, beam_w, beam_h, beam_w / 2, beam_h / 2);
-	free(pixels);
-
-	if (ret) {
-		log_debug("HW cursor not available for display %s, using software",
-			  display_name(scr->disp));
-		scr->hw_cursor = false;
-	} else {
-		log_debug("HW cursor enabled for display %s", display_name(scr->disp));
-		scr->hw_cursor = true;
-	}
-}
-
-static void refresh_hw_cursor(struct screen *scr)
-{
-	if (!scr->hw_cursor)
-		return;
-
-	display_destroy_cursor(scr->disp);
-	setup_hw_cursor(scr);
 }
 
 static void disable_screen(struct screen *scr)
@@ -610,7 +477,7 @@ static void font_update_all(struct kmscon_terminal *term)
 		ret = render_set(scr->rdr, term->font);
 		if (ret)
 			log_warning("cannot change text-renderer font: %d", ret);
-		refresh_hw_cursor(scr);
+		render_refresh_cursor(scr->rdr);
 	}
 }
 
@@ -758,7 +625,7 @@ static void terminal_update_size_scaled(struct kmscon_terminal *term)
 			scale_screen(scr, scaled_height);
 		if (!scr->scaled)
 			render_set(scr->rdr, term->font);
-		refresh_hw_cursor(scr);
+		render_refresh_cursor(scr->rdr);
 	}
 }
 
@@ -817,7 +684,7 @@ static void rotate_cw_screen(struct screen *scr)
 	unsigned int orientation = render_get_orientation(scr->rdr);
 	orientation = (orientation + 1) % (OR_LEFT + 1);
 	render_rotate(scr->rdr, orientation);
-	refresh_hw_cursor(scr);
+	render_refresh_cursor(scr->rdr);
 }
 
 static void rotate_cw_all(struct kmscon_terminal *term)
@@ -839,7 +706,7 @@ static void rotate_ccw_screen(struct screen *scr)
 	else
 		orientation -= 1;
 	render_rotate(scr->rdr, orientation);
-	refresh_hw_cursor(scr);
+	render_refresh_cursor(scr->rdr);
 }
 
 static void rotate_ccw_all(struct kmscon_terminal *term)
@@ -902,12 +769,12 @@ int terminal_add_display(struct kmscon_terminal *term, struct display *disp)
 	terminal_update_size_notify(term);
 
 	if (term->conf->mouse && !term->conf->soft_cursor)
-		setup_hw_cursor(scr);
+		render_setup_cursor(scr->rdr);
 
 	log_notice("Display %s[%s] with backend [%s] text renderer [%s] font engine [%s] Cursor "
 		   "[%s]\n",
 		   gpu, connector, display_backend_name(disp), render_get_name(scr->rdr),
-		   term->font->ops->name, scr->hw_cursor ? "HW" : "SW");
+		   term->font->ops->name, render_has_hw_cursor(scr->rdr) ? "HW" : "SW");
 
 	display_ref(scr->disp);
 	do_redraw_screen(scr);
@@ -925,8 +792,7 @@ static void free_screen(struct screen *scr, bool update)
 	struct kmscon_terminal *term = scr->term;
 
 	log_debug("destroying terminal screen %p", scr);
-	if (scr->hw_cursor)
-		display_destroy_cursor(scr->disp);
+	render_destroy_cursor(scr->rdr);
 	dlist_unlink(&scr->list);
 	render_unref(scr->rdr);
 	display_unregister_pageflip(scr->disp, display_pageflip, scr);
@@ -1179,7 +1045,7 @@ static void hw_cursor_show(struct kmscon_terminal *term, int32_t x, int32_t y)
 
 	dlist_for_each_entry(scr, &term->screens, list)
 	{
-		if (!scr->hw_cursor)
+		if (!render_has_hw_cursor(scr->rdr))
 			continue;
 
 		if (scr->scaled) {
@@ -1197,8 +1063,7 @@ static void hw_cursor_hide(struct kmscon_terminal *term)
 
 	dlist_for_each_entry(scr, &term->screens, list)
 	{
-		if (scr->hw_cursor)
-			display_hide_cursor(scr->disp);
+		render_hide_cursor(scr->rdr);
 	}
 }
 
@@ -1379,7 +1244,7 @@ void terminal_activate(struct kmscon_terminal *term)
 	 * or freed it */
 	dlist_for_each_entry(scr, &term->screens, list)
 	{
-		refresh_hw_cursor(scr);
+		render_refresh_cursor(scr->rdr);
 	}
 
 	terminal_refresh_displays(term);

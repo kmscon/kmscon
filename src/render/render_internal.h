@@ -50,6 +50,7 @@ struct render {
 	bool rendering;
 	enum Orientation orientation;
 	bool blinking;
+	bool hw_cursor;
 };
 
 struct render_cursor {
