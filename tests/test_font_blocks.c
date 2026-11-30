@@ -53,18 +53,32 @@ static bool row_has_ink(const struct kmscon_glyph *glyph, unsigned int row)
 
 static void test_coverage_of_box_drawing(void)
 {
-	assert(kmscon_font_blocks_has_glyph(0x2502));
-	assert(kmscon_font_blocks_has_glyph(0x2523));
-	assert(kmscon_font_blocks_has_glyph(0x2570));
-	assert(kmscon_font_blocks_has_glyph(0x257f));
-	assert(kmscon_font_blocks_has_glyph(0x2588));
-	assert(kmscon_font_blocks_has_glyph(0x2504));
-	assert(kmscon_font_blocks_has_glyph(0x250b));
-	assert(kmscon_font_blocks_has_glyph(0x254f));
-	assert(kmscon_font_blocks_has_glyph(0x2550));
-	assert(kmscon_font_blocks_has_glyph(0x256c));
-	assert(!kmscon_font_blocks_has_glyph(0x2571));
+	uint32_t symbol;
+
+	for (symbol = 0x2500; symbol <= 0x259f; symbol++)
+		assert(kmscon_font_blocks_has_glyph(symbol));
 	assert(!kmscon_font_blocks_has_glyph(0x24ff));
+	assert(!kmscon_font_blocks_has_glyph(0x25a0));
+}
+
+static void test_every_box_symbol_has_ink(void)
+{
+	unsigned int size_index, row;
+	uint32_t symbol;
+
+	for (size_index = 0; size_index < sizeof(cell_sizes) / sizeof(cell_sizes[0]);
+	     size_index++) {
+		for (symbol = 0x2500; symbol <= 0x257f; symbol++) {
+			struct kmscon_glyph *glyph = render_symbol(
+				cell_sizes[size_index][0], cell_sizes[size_index][1], symbol);
+			bool has_ink = false;
+
+			for (row = 0; row < glyph->buf.height; row++)
+				has_ink = has_ink || row_has_ink(glyph, row);
+			assert(has_ink);
+			free(glyph);
+		}
+	}
 }
 
 static void test_vertical_lines_join_between_rows(void)
@@ -331,13 +345,46 @@ static void test_double_cross_has_open_centre(void)
 	}
 }
 
+static void test_diagonals_continue_into_neighbouring_cells(void)
+{
+	unsigned int size_index;
+
+	for (size_index = 0; size_index < sizeof(cell_sizes) / sizeof(cell_sizes[0]);
+	     size_index++) {
+		unsigned int cell_width = cell_sizes[size_index][0];
+		unsigned int cell_height = cell_sizes[size_index][1];
+		struct kmscon_glyph *rising = render_symbol(cell_width, cell_height, 0x2571);
+		struct kmscon_glyph *falling = render_symbol(cell_width, cell_height, 0x2572);
+		struct kmscon_glyph *crossing = render_symbol(cell_width, cell_height, 0x2573);
+		unsigned int column, row;
+
+		assert(pixel_at(rising, cell_width - 1, 0));
+		assert(pixel_at(rising, cell_width - 1, 0) == pixel_at(rising, 0, cell_height - 1));
+		assert(pixel_at(falling, 0, 0));
+		assert(pixel_at(falling, 0, 0) ==
+		       pixel_at(falling, cell_width - 1, cell_height - 1));
+		assert(!pixel_at(rising, 0, 0) && !pixel_at(falling, cell_width - 1, 0));
+		for (row = 0; row < cell_height; row++)
+			for (column = 0; column < cell_width; column++)
+				assert(pixel_at(crossing, column, row) >=
+					       pixel_at(rising, column, row) &&
+				       pixel_at(crossing, column, row) >=
+					       pixel_at(falling, column, row));
+		free(rising);
+		free(falling);
+		free(crossing);
+	}
+}
+
 int main(void)
 {
 	test_coverage_of_box_drawing();
+	test_every_box_symbol_has_ink();
 	test_vertical_lines_join_between_rows();
 	test_horizontal_lines_join_between_columns();
 	test_dashes_tile_evenly_and_align_with_lines();
 	test_double_lines_join_between_cells();
 	test_double_cross_has_open_centre();
+	test_diagonals_continue_into_neighbouring_cells();
 	return 0;
 }

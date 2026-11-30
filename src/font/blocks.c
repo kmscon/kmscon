@@ -29,10 +29,10 @@
  * @short_description: Block Elements and Box Drawing
  * @include: font.h
  *
- * The Unicode Block Elements (U+2580 to U+259F), and the solid lines and arcs
- * of Box Drawing (U+2500 to U+257F), are drawn directly, without using the
- * font backend. This way they always fill the whole cell, so they join
- * seamlessly with their neighbours, whatever the font in use.
+ * The Unicode Block Elements (U+2580 to U+259F) and Box Drawing (U+2500 to
+ * U+257F) are drawn directly, without using the font backend. This way they
+ * always fill the whole cell, so they join seamlessly with their neighbours,
+ * whatever the font in use.
  */
 
 #include <stdlib.h>
@@ -45,6 +45,8 @@
 #define BOX_LAST 0x257f
 #define ARC_FIRST 0x256d
 #define ARC_LAST 0x2570
+#define DIAGONAL_FIRST 0x2571
+#define DIAGONAL_LAST 0x2573
 #define COVERAGE_SUPERSAMPLING 4
 
 enum box_stroke_weight {
@@ -162,10 +164,6 @@ static const uint8_t box_arms[BOX_LAST - BOX_FIRST + 1] = {
 	[0x6a] = BOX_ARMS(LIGHT, DOUBLE, LIGHT, DOUBLE),   // ╪
 	[0x6b] = BOX_ARMS(DOUBLE, LIGHT, DOUBLE, LIGHT),   // ╫
 	[0x6c] = BOX_ARMS(DOUBLE, DOUBLE, DOUBLE, DOUBLE), // ╬
-	[0x6d] = BOX_ARMS(NONE, LIGHT, LIGHT, NONE),	   // ╭
-	[0x6e] = BOX_ARMS(NONE, NONE, LIGHT, LIGHT),	   // ╮
-	[0x6f] = BOX_ARMS(LIGHT, NONE, NONE, LIGHT),	   // ╯
-	[0x70] = BOX_ARMS(LIGHT, LIGHT, NONE, NONE),	   // ╰
 	[0x74] = BOX_ARMS(NONE, NONE, NONE, LIGHT),	   // ╴
 	[0x75] = BOX_ARMS(LIGHT, NONE, NONE, NONE),	   // ╵
 	[0x76] = BOX_ARMS(NONE, LIGHT, NONE, NONE),	   // ╶
@@ -239,7 +237,7 @@ static bool box_is_dashed(uint32_t ch)
 
 static bool box_has_glyph(uint32_t ch)
 {
-	return ch >= BOX_FIRST && ch <= BOX_LAST && (box_arms[ch - BOX_FIRST] || box_is_dashed(ch));
+	return ch >= BOX_FIRST && ch <= BOX_LAST;
 }
 
 static unsigned int box_arm_weight(uint8_t arms, enum box_arm_shift arm_shift)
@@ -534,12 +532,63 @@ static void draw_box_arc(struct kmscon_glyph *glyph, uint32_t ch)
 	rasterise_supersampled_coverage(glyph, arc_sample_covered, &arc);
 }
 
+struct box_diagonal_geometry {
+	double cell_width;
+	double cell_height;
+	double half_thickness;
+	bool rising;
+	bool falling;
+};
+
+static bool diagonal_sample_covered(double sample_x, double sample_y, const void *shape_geometry)
+{
+	const struct box_diagonal_geometry *diagonal = shape_geometry;
+	double length_squared = diagonal->cell_width * diagonal->cell_width +
+				diagonal->cell_height * diagonal->cell_height;
+	double reach_squared = diagonal->half_thickness * diagonal->half_thickness * length_squared;
+	double rising_offset = diagonal->cell_height * sample_x + diagonal->cell_width * sample_y -
+			       diagonal->cell_width * diagonal->cell_height;
+	double falling_offset = diagonal->cell_height * sample_x - diagonal->cell_width * sample_y;
+
+	return (diagonal->rising && rising_offset * rising_offset <= reach_squared) ||
+	       (diagonal->falling && falling_offset * falling_offset <= reach_squared);
+}
+
+static void draw_box_diagonal(struct kmscon_glyph *glyph, uint32_t ch)
+{
+	struct box_diagonal_geometry diagonal = {
+		.cell_width = glyph->buf.width,
+		.cell_height = glyph->buf.height,
+		.half_thickness = box_light_thickness(glyph->buf.width) / 2.0,
+		.rising = ch != 0x2572,
+		.falling = ch != 0x2571,
+	};
+
+	rasterise_supersampled_coverage(glyph, diagonal_sample_covered, &diagonal);
+}
+
+static void draw_box_symbol(struct kmscon_glyph *glyph, uint32_t ch)
+{
+	uint8_t arms = box_arms[ch - BOX_FIRST];
+
+	if (ch >= ARC_FIRST && ch <= ARC_LAST)
+		draw_box_arc(glyph, ch);
+	else if (ch >= DIAGONAL_FIRST && ch <= DIAGONAL_LAST)
+		draw_box_diagonal(glyph, ch);
+	else if (box_is_dashed(ch))
+		draw_box_dashes(glyph, ch);
+	else if (box_arms_have_double(arms))
+		draw_box_lines_with_doubles(glyph, arms);
+	else
+		draw_box_lines(glyph, arms);
+}
+
 /**
  * kmscon_font_blocks_has_glyph:
  * @ch: Symbol to check
  *
- * Returns: true if @ch is a Block Element or a solid Box Drawing line or arc,
- * drawn by kmscon_font_blocks_render()
+ * Returns: true if @ch is a Block Element or Box Drawing symbol, drawn by
+ * kmscon_font_blocks_render()
  */
 bool kmscon_font_blocks_has_glyph(uint32_t ch)
 {
@@ -572,20 +621,8 @@ struct kmscon_glyph *kmscon_font_blocks_render(struct kmscon_font *font, uint32_
 	glyph->buf.width = w;
 	glyph->buf.height = h;
 
-	if (ch >= ARC_FIRST && ch <= ARC_LAST) {
-		draw_box_arc(glyph, ch);
-		return glyph;
-	}
-	if (box_is_dashed(ch)) {
-		draw_box_dashes(glyph, ch);
-		return glyph;
-	}
-	if (box_has_glyph(ch) && box_arms_have_double(box_arms[ch - BOX_FIRST])) {
-		draw_box_lines_with_doubles(glyph, box_arms[ch - BOX_FIRST]);
-		return glyph;
-	}
 	if (box_has_glyph(ch)) {
-		draw_box_lines(glyph, box_arms[ch - BOX_FIRST]);
+		draw_box_symbol(glyph, ch);
 		return glyph;
 	}
 
