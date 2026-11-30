@@ -477,7 +477,6 @@ static void font_update_all(struct kmscon_terminal *term)
 		ret = render_set(scr->rdr, term->font);
 		if (ret)
 			log_warning("cannot change text-renderer font: %d", ret);
-		render_refresh_cursor(scr->rdr);
 	}
 }
 
@@ -625,7 +624,6 @@ static void terminal_update_size_scaled(struct kmscon_terminal *term)
 			scale_screen(scr, scaled_height);
 		if (!scr->scaled)
 			render_set(scr->rdr, term->font);
-		render_refresh_cursor(scr->rdr);
 	}
 }
 
@@ -684,7 +682,6 @@ static void rotate_cw_screen(struct screen *scr)
 	unsigned int orientation = render_get_orientation(scr->rdr);
 	orientation = (orientation + 1) % (OR_LEFT + 1);
 	render_rotate(scr->rdr, orientation);
-	render_refresh_cursor(scr->rdr);
 }
 
 static void rotate_cw_all(struct kmscon_terminal *term)
@@ -706,7 +703,6 @@ static void rotate_ccw_screen(struct screen *scr)
 	else
 		orientation -= 1;
 	render_rotate(scr->rdr, orientation);
-	render_refresh_cursor(scr->rdr);
 }
 
 static void rotate_ccw_all(struct kmscon_terminal *term)
