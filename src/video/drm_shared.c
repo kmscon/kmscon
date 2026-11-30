@@ -1094,9 +1094,7 @@ static int pageflip(int fd, struct display *disp, uint32_t fb)
 	drmModeAtomicFree(req);
 
 	if (ret < 0) {
-		/* don't print error for EBUSY, as next pageflip will succeed */
-		if (ret != -EBUSY)
-			log_warn("atomic pageflip failed for [%s], %d\n", disp->name, ret);
+		log_warn("atomic pageflip failed for [%s], %d\n", disp->name, ret);
 		return ret;
 	}
 	free_damage_blob(fd, ddrm);
@@ -1118,8 +1116,13 @@ int drm_display_swap(struct display *disp, uint32_t fb)
 		ret = legacy_pageflip(vdrm->fd, disp, fb);
 	else
 		ret = pageflip(vdrm->fd, disp, fb);
-	if (ret)
+	if (ret) {
+		/* The frame drawn for this swap is not shown, so the buffers no
+		 * longer hold what the renderer's damage tracking expects: redraw
+		 * everything on the next frames. */
+		disp->flags |= DISPLAY_NEED_REDRAW;
 		return ret;
+	}
 
 	/* take a ref on display, so that it won't get free before the pageflip
 	 * callback occurs */
