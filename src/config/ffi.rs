@@ -62,6 +62,7 @@ pub struct kmscon_conf {
 
     mouse: bool,
     natural_scrolling: bool,
+    swap_buttons: bool,
 
     fbcon_compat: bool,
     grab_scroll_up: *const Grab,
@@ -203,6 +204,7 @@ impl Conf {
             xkb_repeat_rate: c.repeat_interval,
             mouse: c.mouse,
             natural_scrolling: c.natural_scrolling,
+            swap_buttons: c.swap_buttons,
             fbcon_compat: c.fbcon_vt_switch,
             grab_scroll_up: &self.config.keys.scroll_up,
             grab_scroll_down: &self.config.keys.scroll_down,

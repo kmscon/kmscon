@@ -54,6 +54,7 @@ static const char toml[] = "log-level = \"warning\"\n"
 			   "[mouse]\n"
 			   "enabled = false\n"
 			   "natural-scrolling = true\n"
+			   "swap-buttons = true\n"
 			   "[keys]\n"
 			   "fbcon-vt-switch = false\n"
 			   "scroll-up = \"Alt+Up\"\n"
@@ -163,6 +164,7 @@ static void check_main(struct kmscon_conf *conf)
 	assert(conf->xkb_repeat_rate == 44);
 	assert(!conf->mouse);
 	assert(conf->natural_scrolling);
+	assert(conf->swap_buttons);
 	assert(!conf->fbcon_compat);
 	check_grab(conf->grab_scroll_up, SHL_ALT_MASK, XKB_KEY_Up);
 	check_grab(conf->grab_scroll_down, SHL_ALT_MASK, XKB_KEY_x);
