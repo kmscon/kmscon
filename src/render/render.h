@@ -77,9 +77,9 @@ int render_rotate(struct render *rdr, enum Orientation orientation);
 
 int render_prepare(struct render *rdr, struct tsm_attr *attr, bool blinking);
 int render_draw(struct render *rdr, struct tsm_vte *vte, bool cursor_blink);
-int render_draw_pointer(struct render *rdr, unsigned int x, unsigned int y);
+int render_draw_pointer(struct render *rdr, struct kmscon_font *font, int32_t x, int32_t y);
 int render_render(struct render *rdr);
-void render_show_cursor(struct render *rdr, int32_t x, int32_t y);
+void render_show_cursor(struct render *rdr, struct kmscon_font *font, int32_t x, int32_t y);
 void render_hide_cursor(struct render *rdr);
 void render_refresh_cursor(struct render *rdr);
 void render_destroy_cursor(struct render *rdr);
