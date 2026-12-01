@@ -51,6 +51,11 @@ struct render {
 	enum Orientation orientation;
 	bool blinking;
 	bool hw_cursor;
+
+	/* I-beam pointer image, in premultiplied ARGB8888 */
+	uint32_t *pointer;
+	unsigned int pointer_w;
+	unsigned int pointer_h;
 };
 
 struct render_cursor {
