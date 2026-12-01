@@ -1,5 +1,17 @@
 = KMSCON Release News =
 
+## CHANGES with 10.1.3
+This is the first bugfix release.
+
+### Bugfixes
+ * dbus: free the object when the bus connection fails
+ * terminal: recreate the shared HW cursor on activation
+ * Drop use of libdir for /usr/lib/pam.d/
+ * shl: dlist: return NULL from dlist_first/last() on an empty list
+ * input: Don't use refcount for awake
+ * drm: avoid assigning the same plane to multiple displays
+ * drm: redraw the frame if pageflip fails
+
 ## CHANGES with 10.1.2
 ### Important Notes
 This release aligns VT switching shortcuts with fbcon.
