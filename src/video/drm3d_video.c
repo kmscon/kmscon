@@ -47,6 +47,7 @@
 #include <xf86drmMode.h>
 #include "drm_shared_internal.h"
 #include "shl/dlist.h"
+#include "shl/gl.h"
 #include "shl/log.h"
 #include "shl/misc.h"
 #include "video.h"
@@ -79,11 +80,9 @@ struct drm3d_video {
 	bool supports_rowlen;
 	GLuint tex;
 
-	struct gl_shader *blend_shader;
-	GLuint uni_blend_proj;
-	GLuint uni_blend_tex;
-	GLuint uni_blend_fgcol;
-	GLuint uni_blend_bgcol;
+	/* created on the first display_blit() */
+	struct gl_shader *blit_shader;
+	GLuint uni_blit_tex;
 };
 
 static void bo_destroy_event(struct gbm_bo *bo, void *data)
@@ -422,6 +421,94 @@ static int drm3d_display_swap(struct display *disp)
 	return 0;
 }
 
+static const char blit_vert[] = "attribute vec2 position;\n"
+				"attribute vec2 texture_position;\n"
+				"varying vec2 texpos;\n"
+				"void main()\n"
+				"{\n"
+				"	gl_Position = vec4(position, 0.0, 1.0);\n"
+				"	texpos = texture_position;\n"
+				"}\n";
+
+/* The ARGB8888 pixels are uploaded as RGBA bytes, so swap red and blue */
+static const char blit_frag[] = "precision mediump float;\n"
+				"uniform sampler2D tex;\n"
+				"varying vec2 texpos;\n"
+				"void main()\n"
+				"{\n"
+				"	gl_FragColor = texture2D(tex, texpos).bgra;\n"
+				"}\n";
+
+static int blit_init(struct drm3d_video *v3d)
+{
+	static char *attr[] = {"position", "texture_position"};
+	int ret;
+
+	if (v3d->blit_shader)
+		return 0;
+
+	ret = gl_shader_new(&v3d->blit_shader, blit_vert, sizeof(blit_vert) - 1, blit_frag,
+			    sizeof(blit_frag) - 1, attr, sizeof(attr) / sizeof(*attr));
+	if (ret)
+		return ret;
+
+	v3d->uni_blit_tex = gl_shader_get_uniform(v3d->blit_shader, "tex");
+	gl_tex_new(&v3d->tex, 1);
+	return 0;
+}
+
+static int drm3d_display_blit(struct display *disp, const uint32_t *pixels, unsigned int width,
+			      unsigned int height, int32_t x, int32_t y)
+{
+	struct drm3d_video *v3d = drm_video_get_data(disp->video);
+	/* the image rectangle, in OpenGL coordinates */
+	GLfloat x1 = 2.0f * x / disp->width - 1.0f;
+	GLfloat x2 = 2.0f * (x + (int32_t)width) / disp->width - 1.0f;
+	GLfloat y1 = 1.0f - 2.0f * y / disp->height;
+	GLfloat y2 = 1.0f - 2.0f * (y + (int32_t)height) / disp->height;
+	const GLfloat pos[] = {x1, y1, x1, y2, x2, y2, x1, y1, x2, y2, x2, y1};
+	static const GLfloat texpos[] = {0, 0, 0, 1, 1, 1, 0, 0, 1, 1, 1, 0};
+	int ret;
+
+	ret = drm3d_display_use(disp);
+	if (ret)
+		return ret;
+
+	ret = blit_init(v3d);
+	if (ret)
+		return ret;
+
+	gl_clear_error();
+	gl_shader_use(v3d->blit_shader);
+	glViewport(0, 0, disp->width, disp->height);
+
+	glActiveTexture(GL_TEXTURE0);
+	glBindTexture(GL_TEXTURE_2D, v3d->tex);
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE,
+		     pixels);
+	glUniform1i(v3d->uni_blit_tex, 0);
+
+	glEnableVertexAttribArray(0);
+	glEnableVertexAttribArray(1);
+	glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, pos);
+	glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 0, texpos);
+
+	/* the pixels are premultiplied */
+	glEnable(GL_BLEND);
+	glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+	glDrawArrays(GL_TRIANGLES, 0, 6);
+	glDisable(GL_BLEND);
+
+	glDisableVertexAttribArray(0);
+	glDisableVertexAttribArray(1);
+
+	if (gl_has_error(v3d->blit_shader)) {
+		log_warning("blit caused OpenGL errors");
+		return -EFAULT;
+	}
+	return 0;
+}
+
 static const struct display_ops drm_display_ops = {
 	.init = display_init,
 	.destroy = display_destroy,
@@ -430,6 +517,7 @@ static const struct display_ops drm_display_ops = {
 	.swap = drm3d_display_swap,
 	.is_swapping = drm_is_swapping,
 	.blend = NULL,
+	.blit = drm3d_display_blit,
 	.clear = NULL,
 	.set_damage = NULL,
 	.has_damage = NULL,
@@ -653,6 +741,11 @@ static void drm3d_video_destroy(struct video *video)
 
 	if (!eglMakeCurrent(v3d->disp, EGL_NO_SURFACE, EGL_NO_SURFACE, v3d->ctx))
 		log_err("cannot activate GL context during destruction");
+
+	if (v3d->blit_shader) {
+		gl_tex_free(&v3d->tex, 1);
+		gl_shader_unref(v3d->blit_shader);
+	}
 
 	eglMakeCurrent(v3d->disp, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
 	eglDestroyContext(v3d->disp, v3d->ctx);
