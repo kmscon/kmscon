@@ -344,6 +344,8 @@ static int kmscon_font_freetype_init(struct kmscon_font *out, const char *name, 
 	if (!ftf)
 		return -ENOMEM;
 
+	/* kmscon is often a system service, and should not rely on the user's home directory */
+	FcConfigEnableHome(FcFalse);
 	err = FT_Init_FreeType(&ftf->ft);
 	if (err != 0) {
 		log_err("Failed to initialize FreeType\n");
