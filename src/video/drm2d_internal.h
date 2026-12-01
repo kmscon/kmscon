@@ -50,6 +50,8 @@ struct drm2d_display {
 };
 
 int drm2d_display_blend(struct display *disp, const struct video_blend_req *req);
+int drm2d_display_blit(struct display *disp, const uint32_t *pixels, unsigned int width,
+		       unsigned int height, int32_t x, int32_t y);
 int drm2d_display_clear(struct display *disp, uint8_t r, uint8_t g, uint8_t b);
 
 #endif /* DRM2D_INTERNAL_H */

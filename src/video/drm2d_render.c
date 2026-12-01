@@ -117,6 +117,30 @@ int drm2d_display_blend(struct display *disp, const struct video_blend_req *req)
 	return 0;
 }
 
+int drm2d_display_blit(struct display *disp, const uint32_t *pixels, unsigned int width,
+		       unsigned int height, int32_t x, int32_t y)
+{
+	struct drm2d_display *d2d = disp->data;
+	struct drm2d_rb *rb = &d2d->rb[d2d->current_rb ^ 1];
+	unsigned int i, j;
+	int32_t dx, dy;
+	uint32_t *dst;
+
+	for (j = 0; j < height; j++) {
+		dy = y + j;
+		if (dy < 0 || dy >= disp->height)
+			continue;
+		dst = (uint32_t *)((uint8_t *)rb->map + dy * rb->stride);
+		for (i = 0; i < width; i++) {
+			dx = x + i;
+			if (dx < 0 || dx >= disp->width)
+				continue;
+			dst[dx] = video_blend_argb(dst[dx], pixels[j * width + i]);
+		}
+	}
+	return 0;
+}
+
 int drm2d_display_clear(struct display *disp, uint8_t r, uint8_t g, uint8_t b)
 {
 	struct drm2d_rb *rb;

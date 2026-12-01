@@ -231,6 +231,7 @@ static const struct display_ops drm2d_display_ops = {
 	.swap = drm2d_display_swap,
 	.is_swapping = drm_is_swapping,
 	.blend = drm2d_display_blend,
+	.blit = drm2d_display_blit,
 	.clear = drm2d_display_clear,
 	.set_damage = drm_display_set_damage,
 	.has_damage = drm_display_has_damage,
