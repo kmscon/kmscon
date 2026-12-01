@@ -117,13 +117,10 @@ struct gltex {
 
 	struct tsm_attr attr;
 
-	/* the glyphs of the frame, in draw order, at most one per console cell,
-	 * and the mouse pointer, drawn on top of them */
+	/* the glyphs of the frame, in draw order, at most one per console cell */
 	struct quad *quads;
 	unsigned int quads_size;
 	unsigned int quads_num;
-	struct quad pointer;
-	bool pointer_visible;
 
 	/* vertices of the quads drawn with one atlas, 6 per quad */
 	struct vertex *vertices;
@@ -207,7 +204,7 @@ static int alloc_quads(struct render *rdr)
 {
 	struct gltex *gt = rdr->data;
 	size_t n = (size_t)rdr->max_cols * rdr->max_rows;
-	/* at least one quad, for the pointer */
+	/* at least one quad, as calloc(0) may return NULL */
 	size_t nv = n ? n : 1;
 
 	gt->quads = calloc(nv, sizeof(*gt->quads));
@@ -568,7 +565,6 @@ static int gltex_prepare(struct render *rdr, struct tsm_attr *attr)
 		return ret;
 
 	gt->quads_num = 0;
-	gt->pointer_visible = false;
 	gt->attr = *attr;
 
 	glClearColor(gt->attr.bg.r / 255.0, gt->attr.bg.g / 255.0, gt->attr.bg.b / 255.0, 1);
@@ -658,38 +654,6 @@ static int gltex_draw(struct render *rdr, const struct tsm_cell *cells,
 	return 0;
 }
 
-static int gltex_draw_pointer(struct render *rdr, unsigned int x, unsigned int y)
-{
-	struct gltex *gt = rdr->data;
-	struct gl_glyph *glyph;
-	unsigned int sw, sh;
-	struct tsm_cell pointer_cell = {0};
-	pointer_cell.ch = 'I';
-
-	glyph = find_glyph(rdr, &pointer_cell);
-	if (!glyph)
-		return -ENOMEM;
-
-	screen_size(rdr, &sw, &sh);
-
-	if (x > sw)
-		x = sw;
-
-	if (y > sh)
-		y = sh;
-
-	/* center the pointer on (x, y), aligned on whole pixels */
-	gt->pointer = (struct quad){
-		.glyph = glyph,
-		.x = (int)(gt->off_x + x) - (int)(FONT_WIDTH(rdr) / 2),
-		.y = (int)(gt->off_y + y) - (int)(FONT_HEIGHT(rdr) / 2),
-		.fg = gt->attr.fg,
-		.bg = gt->attr.bg,
-	};
-	gt->pointer_visible = true;
-	return 0;
-}
-
 /* draws the first @num quads of the vertex array, with the texture of @atlas */
 static void draw_atlas(const struct atlas *atlas, unsigned int num)
 {
@@ -738,11 +702,6 @@ static int gltex_render(struct render *rdr)
 			draw_atlas(atlas, num);
 	}
 
-	if (gt->pointer_visible) {
-		emit_quad(rdr, 0, &gt->pointer);
-		draw_atlas(gt->pointer.glyph->atlas, 1);
-	}
-
 	for (i = 0; i < 4; ++i)
 		glDisableVertexAttribArray(i);
 
@@ -765,6 +724,5 @@ struct render_ops gltex_ops = {
 	.rotate = gltex_rotate,
 	.prepare = gltex_prepare,
 	.draw = gltex_draw,
-	.draw_pointer = gltex_draw_pointer,
 	.render = gltex_render,
 };

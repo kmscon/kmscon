@@ -448,6 +448,7 @@ int render_prepare(struct render *rdr, struct tsm_attr *attr, bool blinking)
 
 	rdr->rendering = true;
 	rdr->blinking = blinking;
+	rdr->pointer_visible = false;
 	if (rdr->ops->prepare)
 		ret = rdr->ops->prepare(rdr, attr);
 	if (ret)
@@ -539,9 +540,40 @@ static void scale_pointer(struct render *rdr, struct kmscon_font *font, int32_t 
 }
 
 /*
+ * Half the size of the pointer image, in pixels of the text area, rounded up
+ * with one more pixel, so the image is always within @half of its center, in
+ * any orientation.
+ */
+static void pointer_half_size(struct render *rdr, int32_t *half_w, int32_t *half_h)
+{
+	bool rotate = rdr->orientation == OR_LEFT || rdr->orientation == OR_RIGHT;
+	int32_t w = rotate ? rdr->pointer_h : rdr->pointer_w;
+	int32_t h = rotate ? rdr->pointer_w : rdr->pointer_h;
+
+	*half_w = (w + 1) / 2 + 1;
+	*half_h = (h + 1) / 2 + 1;
+}
+
+/*
+ * Clamp the pointer position (@x, @y), in pixels of the text area, so the
+ * pointer image stays in the text area. bbulk only redraws the text area, so
+ * a software pointer over the margins would never be erased.
+ */
+static void clamp_pointer(struct render *rdr, int32_t *x, int32_t *y)
+{
+	int32_t sw = rdr->cols * FONT_WIDTH(rdr);
+	int32_t sh = rdr->rows * FONT_HEIGHT(rdr);
+	int32_t half_w, half_h;
+
+	pointer_half_size(rdr, &half_w, &half_h);
+	*x = max(min(*x, sw - half_w), half_w);
+	*y = max(min(*y, sh - half_h), half_h);
+}
+
+/*
  * Convert the pointer position (@x, @y), in pixels of the text area, to the
- * position on the display. It is clamped to the text area, and rotated like
- * the render. The text area is centered on the display.
+ * position on the display, rotated like the render. The text area is centered
+ * on the display.
  */
 static void pointer_position(struct render *rdr, int32_t x, int32_t y, int32_t *px, int32_t *py)
 {
@@ -549,11 +581,6 @@ static void pointer_position(struct render *rdr, int32_t x, int32_t y, int32_t *
 	int32_t sh = rdr->rows * FONT_HEIGHT(rdr);
 	int32_t dw = display_get_width(rdr->disp);
 	int32_t dh = display_get_height(rdr->disp);
-
-	if (sw > 0 && x >= sw)
-		x = sw - 1;
-	if (sh > 0 && y >= sh)
-		y = sh - 1;
 
 	switch (rdr->orientation) {
 	default:
@@ -585,16 +612,18 @@ static void pointer_position(struct render *rdr, int32_t x, int32_t y, int32_t *
  * @visible: whether the pointer is visible
  *
  * If the HW cursor is in use, this moves it to the requested position, or
- * hides it. Otherwise this draws a single I glyph at the requested position.
- * The position is a pixel position! You must precede this call with
- * render_prepare(). Use this function to feed the mouse pointer into the
- * rendering pipeline and finally call render_render().
+ * hides it. Otherwise the same I-beam image is blended over the frame by
+ * render_render(). The position is a pixel position! You must precede this
+ * call with render_prepare(). Use this function to feed the mouse pointer into
+ * the rendering pipeline and finally call render_render().
  *
  * Returns: 0 on success or negative error code if it couldn't be drawn.
  */
 int render_draw_pointer(struct render *rdr, struct kmscon_font *font, int32_t x, int32_t y,
 			bool visible)
 {
+	int32_t px, py, half_w, half_h;
+
 	if (!rdr || !rdr->rendering)
 		return -EINVAL;
 
@@ -603,15 +632,26 @@ int render_draw_pointer(struct render *rdr, struct kmscon_font *font, int32_t x,
 		return 0;
 	}
 
+	if (!rdr->pointer)
+		return -ENOMEM;
+
 	scale_pointer(rdr, font, &x, &y);
+	clamp_pointer(rdr, &x, &y);
+	pointer_position(rdr, x, y, &px, &py);
 	if (rdr->hw_cursor) {
-		pointer_position(rdr, x, y, &x, &y);
-		display_show_cursor(rdr->disp, x, y);
+		display_show_cursor(rdr->disp, px, py);
 		return 0;
 	}
-	if (!rdr->ops->draw_pointer)
-		return -EINVAL;
-	return rdr->ops->draw_pointer(rdr, x, y);
+
+	rdr->pointer_visible = true;
+	rdr->pointer_x = px - rdr->pointer_w / 2;
+	rdr->pointer_y = py - rdr->pointer_h / 2;
+
+	/* the text under the pointer must be redrawn on the next frame */
+	pointer_half_size(rdr, &half_w, &half_h);
+	if (rdr->ops->damage)
+		rdr->ops->damage(rdr, x - half_w, y - half_h, x + half_w, y + half_h);
+	return 0;
 }
 
 /**
@@ -619,7 +659,8 @@ int render_draw_pointer(struct render *rdr, struct kmscon_font *font, int32_t x,
  * @rdr: valid render object
  *
  * This does the final rendering round after render_prepare() has been
- * called and all glyphs were sent to the renderer via render_draw().
+ * called and all glyphs were sent to the renderer via render_draw(), and
+ * blends the software pointer over it.
  *
  * Returns: 0 on success, negative error on failure.
  */
@@ -632,6 +673,9 @@ int render_render(struct render *rdr)
 
 	if (rdr->ops->render)
 		ret = rdr->ops->render(rdr);
+	if (rdr->pointer_visible)
+		display_blit(rdr->disp, rdr->pointer, rdr->pointer_w, rdr->pointer_h,
+			     rdr->pointer_x, rdr->pointer_y);
 	rdr->rendering = false;
 
 	return ret;

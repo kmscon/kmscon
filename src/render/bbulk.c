@@ -454,128 +454,17 @@ static int bbulk_draw(struct render *rdr, const struct tsm_cell *cells,
 	return 0;
 }
 
-/*
- * When the pointer move over, mark the 4 underlying cells as damaged.
- */
-static void mark_damaged(struct render *rdr, struct bbulk *bb, unsigned int x, unsigned int y)
-{
-	unsigned int posx = 0;
-	unsigned int posy = 0;
-	unsigned int fw, fh, off;
-	fw = SHL_DIV_ROUND_UP(FONT_WIDTH(rdr), 2);
-	fh = SHL_DIV_ROUND_UP(FONT_HEIGHT(rdr), 2);
-
-	if (x > fw)
-		posx = (x - fw) / FONT_WIDTH(rdr);
-	if (y > fh)
-		posy = (y - fh) / FONT_HEIGHT(rdr);
-
-	if (posx >= rdr->cols)
-		posx = rdr->cols - 1;
-
-	if (posy >= rdr->rows)
-		posy = rdr->rows - 1;
-
-	off = posx + posy * rdr->cols;
-
-	damage_cell(bb, off);
-
-	if (posx + 1 < rdr->cols)
-		damage_cell(bb, off + 1);
-
-	if (posy + 1 < rdr->rows)
-		damage_cell(bb, off + rdr->cols);
-
-	if (posx + 1 < rdr->cols && posy + 1 < rdr->rows)
-		damage_cell(bb, off + 1 + rdr->cols);
-}
-
-static unsigned int clamp(unsigned int val, unsigned int min, unsigned int max)
-{
-	if (val < min)
-		return min;
-	if (val > max)
-		return max;
-	return val;
-}
-
-/*
- * pointer_x and pointer_y are the center of the pointer sprite, in the
- * non-rotated screen.
- */
-static void set_pointer_coordinate(struct bbulk *bb, struct render *rdr,
-				   struct video_blend_req *req, unsigned int pointer_x,
-				   unsigned int pointer_y)
-{
-	unsigned int hf_w, hf_h, x, y;
-
-	if (rdr->orientation == OR_NORMAL || rdr->orientation == OR_UPSIDE_DOWN) {
-		hf_w = SHL_DIV_ROUND_UP(FONT_WIDTH(rdr), 2);
-		hf_h = SHL_DIV_ROUND_UP(FONT_HEIGHT(rdr), 2);
-	} else {
-		hf_w = SHL_DIV_ROUND_UP(FONT_HEIGHT(rdr), 2);
-		hf_h = SHL_DIV_ROUND_UP(FONT_WIDTH(rdr), 2);
-	}
-
-	switch (rdr->orientation) {
-	default:
-	case OR_NORMAL:
-		x = pointer_x + bb->off_x;
-		y = pointer_y + bb->off_y;
-		break;
-	case OR_UPSIDE_DOWN:
-		x = bb->max_x - pointer_x;
-		y = bb->max_y - pointer_y;
-		break;
-	case OR_RIGHT:
-		x = bb->max_x - pointer_y;
-		y = pointer_x + bb->off_y;
-		break;
-	case OR_LEFT:
-		x = pointer_y + bb->off_x;
-		y = bb->max_y - pointer_x;
-		break;
-	}
-	x = clamp(x, hf_w, bb->max_x - hf_w);
-	y = clamp(y, hf_h, bb->max_y - hf_h);
-
-	req->x = x - hf_w;
-	req->y = y - hf_h;
-}
-
-static int bbulk_draw_pointer(struct render *rdr, unsigned int pointer_x, unsigned int pointer_y)
+/* Mark the cells in this rectangle, in pixels of the text area, as damaged */
+static void bbulk_damage(struct render *rdr, int32_t x1, int32_t y1, int32_t x2, int32_t y2)
 {
 	struct bbulk *bb = rdr->data;
-	struct video_blend_req req;
-	struct kmscon_glyph *bb_glyph;
-	struct tsm_cell pointer_cell = {0};
-	unsigned int fw2 = FONT_WIDTH(rdr) / 2;
-	unsigned int fh2 = FONT_HEIGHT(rdr) / 2;
+	int32_t fw = FONT_WIDTH(rdr);
+	int32_t fh = FONT_HEIGHT(rdr);
+	int32_t posx, posy;
 
-	pointer_cell.ch = 'I';
-
-	pointer_x = clamp(pointer_x, fw2, rdr->cols * FONT_WIDTH(rdr) - fw2);
-	pointer_y = clamp(pointer_y, fh2, rdr->rows * FONT_HEIGHT(rdr) - fh2);
-
-	bb_glyph = find_glyph(rdr, &pointer_cell);
-	if (!bb_glyph)
-		return -ENOMEM;
-
-	req.buf = &bb_glyph->buf;
-	req.w = bb_glyph->buf.width;
-	req.h = bb_glyph->buf.height;
-	set_pointer_coordinate(bb, rdr, &req, pointer_x, pointer_y);
-	mark_damaged(rdr, bb, pointer_x, pointer_y);
-
-	req.fr = bb->attr.fg.r;
-	req.fg = bb->attr.fg.g;
-	req.fb = bb->attr.fg.b;
-	req.br = bb->attr.bg.r;
-	req.bg = bb->attr.bg.g;
-	req.bb = bb->attr.bg.b;
-	display_blend(rdr->disp, &req);
-	bb->requests++;
-	return 0;
+	for (posy = max(y1, 0) / fh; posy < rdr->rows && posy * fh < y2; posy++)
+		for (posx = max(x1, 0) / fw; posx < rdr->cols && posx * fw < x2; posx++)
+			damage_cell(bb, posx + posy * rdr->cols);
 }
 
 static void add_damage(struct bbulk *bb, struct video_rect *r)
@@ -697,6 +586,6 @@ struct render_ops render_bbulk_ops = {
 	.rotate = bbulk_rotate,
 	.prepare = bbulk_prepare,
 	.draw = bbulk_draw,
-	.draw_pointer = bbulk_draw_pointer,
+	.damage = bbulk_damage,
 	.render = bbulk_render,
 };
