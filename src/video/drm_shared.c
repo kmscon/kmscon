@@ -489,8 +489,6 @@ int drm_display_setup_cursor(struct display *disp, const uint32_t *pixels, unsig
 
 	cursor->hot_x = hot_x;
 	cursor->hot_y = hot_y;
-	cursor->off_x = 0;
-	cursor->off_y = 0;
 	cursor->active = true;
 	cursor->visible = false;
 
@@ -539,15 +537,6 @@ int drm_display_hide_cursor(struct display *disp)
 	cursor->visible = false;
 
 	return 0;
-}
-
-void drm_display_set_cursor_offset(struct display *disp, int32_t x, int32_t y)
-{
-	struct drm_display *ddrm = disp->data;
-	struct drm_cursor *cursor = &ddrm->cursor;
-
-	cursor->off_x = x;
-	cursor->off_y = y;
 }
 
 static void modeset_drm_object_fini(struct drm_object *obj)
@@ -696,11 +685,11 @@ int drm_prepare_commit(int fd, struct drm_display *ddrm, drmModeAtomicReq *req, 
 			if (set_drm_object_property(req, cp, "SRC_H",
 						    (uint64_t)cursor->height << 16) < 0)
 				return -1;
-			if (set_drm_object_property(req, cp, "CRTC_X",
-						    cursor->off_x + cursor->x - cursor->hot_x) < 0)
+			if (set_drm_object_property(req, cp, "CRTC_X", cursor->x - cursor->hot_x) <
+			    0)
 				return -1;
-			if (set_drm_object_property(req, cp, "CRTC_Y",
-						    cursor->off_y + cursor->y - cursor->hot_y) < 0)
+			if (set_drm_object_property(req, cp, "CRTC_Y", cursor->y - cursor->hot_y) <
+			    0)
 				return -1;
 			if (set_drm_object_property(req, cp, "CRTC_W", cursor->width) < 0)
 				return -1;

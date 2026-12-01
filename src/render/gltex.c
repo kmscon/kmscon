@@ -194,12 +194,6 @@ static void compute_offset(struct render *rdr)
 	screen_size(rdr, &cw, &ch);
 	gt->off_x = (cw - rdr->cols * FONT_WIDTH(rdr)) / 2;
 	gt->off_y = (ch - rdr->rows * FONT_HEIGHT(rdr)) / 2;
-
-	/* the cursor offset is in screen pixels, not rotated */
-	if (rdr->orientation == OR_NORMAL || rdr->orientation == OR_UPSIDE_DOWN)
-		display_set_cursor_offset(rdr->disp, gt->off_x, gt->off_y);
-	else
-		display_set_cursor_offset(rdr->disp, gt->off_y, gt->off_x);
 }
 
 static void free_quads(struct gltex *gt)

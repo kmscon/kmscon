@@ -124,7 +124,6 @@ static void compute_border(struct render *rdr)
 		bb->max_x = bb->off_x + rdr->rows * FONT_HEIGHT(rdr);
 		bb->max_y = bb->off_y + rdr->cols * FONT_WIDTH(rdr);
 	}
-	display_set_cursor_offset(rdr->disp, bb->off_x, bb->off_y);
 }
 
 static int bbulk_set(struct render *rdr)
