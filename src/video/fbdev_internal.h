@@ -78,6 +78,8 @@ struct fbdev_video {
 };
 
 int fbdev_display_blend(struct display *disp, const struct video_blend_req *req);
+int fbdev_display_blit(struct display *disp, const uint32_t *pixels, unsigned int width,
+		       unsigned int height, int32_t x, int32_t y);
 int fbdev_display_clear(struct display *disp, uint8_t r, uint8_t g, uint8_t b);
 
 #endif /* FBDEV_INTERNAL_H */

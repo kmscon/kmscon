@@ -415,6 +415,7 @@ static const struct display_ops fbdev_display_ops = {
 	.swap = fb_display_swap,
 	.is_swapping = fb_display_is_swapping,
 	.blend = fbdev_display_blend,
+	.blit = fbdev_display_blit,
 	.clear = fbdev_display_clear,
 	.set_damage = NULL,
 	.has_damage = NULL,

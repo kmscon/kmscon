@@ -331,6 +331,32 @@ int display_blend(struct display *disp, const struct video_blend_req *req)
 	return -EOPNOTSUPP;
 }
 
+/**
+ * display_blit:
+ * @disp: display to draw to
+ * @pixels: image, in premultiplied ARGB8888, with a stride of @width
+ * @width: width of the image
+ * @height: height of the image
+ * @x: X position of the top left corner of the image on the display
+ * @y: Y position of the top left corner of the image on the display
+ *
+ * Blend the image over the back buffer of the display, clipped to the display.
+ * This uses the same format as display_setup_cursor().
+ *
+ * Returns: 0 on success, negative error code on failure.
+ */
+SHL_EXPORT
+int display_blit(struct display *disp, const uint32_t *pixels, unsigned int width,
+		 unsigned int height, int32_t x, int32_t y)
+{
+	if (!disp || !pixels || !display_is_online(disp) || !video_is_awake(disp->video))
+		return -EINVAL;
+
+	if (disp->ops->blit)
+		return disp->ops->blit(disp, pixels, width, height, x, y);
+	return -EOPNOTSUPP;
+}
+
 SHL_EXPORT
 void display_set_need_redraw(struct display *disp)
 {
