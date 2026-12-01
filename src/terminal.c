@@ -146,39 +146,6 @@ static void coord_to_cell(struct kmscon_terminal *term, int32_t x, int32_t y, un
 	*posy = min(y / fh, h - 1);
 }
 
-/* A scaled screen has its own font: convert the pointer position from the
- * terminal font to it */
-static void scale_pointer(struct screen *scr, int32_t x, int32_t y, int32_t *sx, int32_t *sy)
-{
-	int32_t scr_fw = render_get_font_width(scr->rdr);
-	int32_t scr_fh = render_get_font_height(scr->rdr);
-	int32_t term_fw = scr->term->font->width;
-	int32_t term_fh = scr->term->font->height;
-
-	if (!scr_fw || !scr_fh || !term_fw || !term_fh) {
-		*sx = x;
-		*sy = y;
-		return;
-	}
-
-	*sx = x * scr_fw / term_fw;
-	*sy = y * scr_fh / term_fh;
-}
-
-static void draw_pointer(struct screen *scr)
-{
-	if (!scr->term->pointer.visible || render_has_hw_cursor(scr->rdr) || !scr->term->font)
-		return;
-
-	if (scr->scaled) {
-		int32_t x, y;
-
-		scale_pointer(scr, scr->term->pointer.x, scr->term->pointer.y, &x, &y);
-		render_draw_pointer(scr->rdr, x, y);
-	} else
-		render_draw_pointer(scr->rdr, scr->term->pointer.x, scr->term->pointer.y);
-}
-
 static void disable_screen(struct screen *scr)
 {
 	int ret;
@@ -229,7 +196,9 @@ static void do_redraw_screen(struct screen *scr)
 			    scr->term->cursor_blinking);
 	else
 		render_draw(scr->rdr, scr->term->vte, scr->term->cursor_blinking);
-	draw_pointer(scr);
+	if (scr->term->pointer.visible)
+		render_draw_pointer(scr->rdr, scr->term->font, scr->term->pointer.x,
+				    scr->term->pointer.y);
 	render_render(scr->rdr);
 
 	ret = display_swap(scr->disp);
@@ -1035,19 +1004,10 @@ static void handle_pointer_button(struct kmscon_terminal *term, struct input_poi
 static void hw_cursor_show(struct kmscon_terminal *term, int32_t x, int32_t y)
 {
 	struct screen *scr;
-	int32_t sx, sy;
 
 	dlist_for_each_entry(scr, &term->screens, list)
 	{
-		if (!render_has_hw_cursor(scr->rdr))
-			continue;
-
-		if (scr->scaled) {
-			scale_pointer(scr, x, y, &sx, &sy);
-			render_show_cursor(scr->rdr, sx, sy);
-		} else {
-			render_show_cursor(scr->rdr, x, y);
-		}
+		render_show_cursor(scr->rdr, term->font, x, y);
 	}
 }
 
