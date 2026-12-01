@@ -115,12 +115,6 @@ void display_set_damage(struct display *disp, size_t n_rect, struct video_rect *
 	(void)n_rect;
 	(void)damages;
 }
-void display_set_cursor_offset(struct display *disp, int32_t x, int32_t y)
-{
-	(void)disp;
-	(void)x;
-	(void)y;
-}
 #include "shl/log.h"
 #undef log_warning
 #define log_warning(f, ...)

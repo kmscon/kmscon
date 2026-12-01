@@ -162,7 +162,6 @@ int display_setup_cursor(struct display *disp, const uint32_t *pixels, unsigned 
 void display_destroy_cursor(struct display *disp);
 int display_show_cursor(struct display *disp, int32_t x, int32_t y);
 int display_hide_cursor(struct display *disp);
-void display_set_cursor_offset(struct display *disp, int32_t x, int32_t y);
 
 int display_blend(struct display *disp, const struct video_blend_req *req);
 void display_set_damage(struct display *disp, size_t n_rect, struct video_rect *damages);

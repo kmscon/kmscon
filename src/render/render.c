@@ -535,15 +535,17 @@ static void scale_pointer(struct render *rdr, struct kmscon_font *font, int32_t 
 }
 
 /*
- * Move the HW cursor of the display to this position, which is clamped to the
- * text area, and rotated like the render.
+ * Convert the pointer position (@x, @y), in pixels of the text area, to the
+ * position on the display. It is clamped to the text area, and rotated like
+ * the render. The text area is centered on the display.
  */
-static void show_cursor(struct render *rdr, int32_t x, int32_t y)
+static void pointer_position(struct render *rdr, int32_t x, int32_t y, int32_t *px, int32_t *py)
 {
-	int32_t sw, sh;
+	int32_t sw = rdr->cols * FONT_WIDTH(rdr);
+	int32_t sh = rdr->rows * FONT_HEIGHT(rdr);
+	int32_t dw = display_get_width(rdr->disp);
+	int32_t dh = display_get_height(rdr->disp);
 
-	sw = rdr->cols * FONT_WIDTH(rdr);
-	sh = rdr->rows * FONT_HEIGHT(rdr);
 	if (sw > 0 && x >= sw)
 		x = sw - 1;
 	if (sh > 0 && y >= sh)
@@ -552,16 +554,20 @@ static void show_cursor(struct render *rdr, int32_t x, int32_t y)
 	switch (rdr->orientation) {
 	default:
 	case OR_NORMAL:
-		display_show_cursor(rdr->disp, x, y);
+		*px = (dw - sw) / 2 + x;
+		*py = (dh - sh) / 2 + y;
 		break;
 	case OR_UPSIDE_DOWN:
-		display_show_cursor(rdr->disp, sw - x, sh - y);
+		*px = (dw - sw) / 2 + sw - x;
+		*py = (dh - sh) / 2 + sh - y;
 		break;
 	case OR_RIGHT:
-		display_show_cursor(rdr->disp, sh - y, x);
+		*px = (dw - sh) / 2 + sh - y;
+		*py = (dh - sw) / 2 + x;
 		break;
 	case OR_LEFT:
-		display_show_cursor(rdr->disp, y, sw - x);
+		*px = (dw - sh) / 2 + y;
+		*py = (dh - sw) / 2 + sw - x;
 		break;
 	}
 }
@@ -595,7 +601,8 @@ int render_draw_pointer(struct render *rdr, struct kmscon_font *font, int32_t x,
 
 	scale_pointer(rdr, font, &x, &y);
 	if (rdr->hw_cursor) {
-		show_cursor(rdr, x, y);
+		pointer_position(rdr, x, y, &x, &y);
+		display_show_cursor(rdr->disp, x, y);
 		return 0;
 	}
 	if (!rdr->ops->draw_pointer)
