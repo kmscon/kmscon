@@ -113,6 +113,39 @@ static void write_24bit(uint8_t *dst, uint_fast32_t value)
 #endif
 }
 
+static uint_fast32_t read_24bit(const uint8_t *src)
+{
+#if __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+	return src[0] | (src[1] << 8) | (src[2] << 16);
+#elif __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+	return (src[0] << 16) | (src[1] << 8) | src[2];
+#else
+#error "Unknown endianness"
+#endif
+}
+
+static uint32_t device_to_xrgb32(struct fbdev_display *fbdev, uint_fast32_t val)
+{
+	uint32_t r = (val >> fbdev->off_r) & ((1 << fbdev->len_r) - 1);
+	uint32_t g = (val >> fbdev->off_g) & ((1 << fbdev->len_g) - 1);
+	uint32_t b = (val >> fbdev->off_b) & ((1 << fbdev->len_b) - 1);
+
+	r <<= 8 - fbdev->len_r;
+	g <<= 8 - fbdev->len_g;
+	b <<= 8 - fbdev->len_b;
+	return (r << 16) | (g << 8) | b;
+}
+
+/* The buffer to draw to */
+static uint8_t *back_buffer(struct display *disp)
+{
+	struct fbdev_display *fbdev = disp->data;
+
+	if (!(disp->flags & DISPLAY_DBUF) || fbdev->bufid)
+		return fbdev->map;
+	return &fbdev->map[fbdev->yres * fbdev->stride];
+}
+
 int fbdev_display_blend(struct display *disp, const struct video_blend_req *req)
 {
 	unsigned int tmp;
@@ -140,10 +173,7 @@ int fbdev_display_blend(struct display *disp, const struct video_blend_req *req)
 	if (tmp > fbdev->yres)
 		height = fbdev->yres - req->y;
 
-	if (!(disp->flags & DISPLAY_DBUF) || fbdev->bufid)
-		dst = fbdev->map;
-	else
-		dst = &fbdev->map[fbdev->yres * fbdev->stride];
+	dst = back_buffer(disp);
 	dst = &dst[req->y * fbdev->stride + req->x * fbdev->Bpp];
 	src = req->buf->data;
 
@@ -259,6 +289,51 @@ int fbdev_display_blend(struct display *disp, const struct video_blend_req *req)
 	return 0;
 }
 
+int fbdev_display_blit(struct display *disp, const uint32_t *pixels, unsigned int width,
+		       unsigned int height, int32_t x, int32_t y)
+{
+	struct fbdev_display *fbdev = disp->data;
+	uint8_t *buf = back_buffer(disp);
+	unsigned int i, j;
+	int32_t dx, dy;
+	uint_fast32_t val;
+	uint8_t *dst;
+
+	if (fbdev->Bpp < 2 || fbdev->Bpp > 4)
+		return -EINVAL;
+
+	for (j = 0; j < height; j++) {
+		dy = y + j;
+		if (dy < 0 || dy >= fbdev->yres)
+			continue;
+		for (i = 0; i < width; i++) {
+			dx = x + i;
+			if (dx < 0 || dx >= fbdev->xres)
+				continue;
+			dst = &buf[dy * fbdev->stride + dx * fbdev->Bpp];
+
+			if (fbdev->Bpp == 2)
+				val = *(uint16_t *)dst;
+			else if (fbdev->Bpp == 3)
+				val = read_24bit(dst);
+			else
+				val = *(uint32_t *)dst;
+
+			val = device_to_xrgb32(fbdev, val);
+			val = video_blend_argb(val, pixels[j * width + i]);
+			val = xrgb32_to_device(disp, val);
+
+			if (fbdev->Bpp == 2)
+				*(uint16_t *)dst = val;
+			else if (fbdev->Bpp == 3)
+				write_24bit(dst, val);
+			else
+				*(uint32_t *)dst = val;
+		}
+	}
+	return 0;
+}
+
 int fbdev_display_clear(struct display *disp, uint8_t r, uint8_t g, uint8_t b)
 {
 	unsigned int i;
@@ -268,10 +343,7 @@ int fbdev_display_clear(struct display *disp, uint8_t r, uint8_t g, uint8_t b)
 	unsigned int width = fbdev->xres;
 	unsigned int height = fbdev->yres;
 
-	if (!(disp->flags & DISPLAY_DBUF) || fbdev->bufid)
-		dst = fbdev->map;
-	else
-		dst = &fbdev->map[fbdev->yres * fbdev->stride];
+	dst = back_buffer(disp);
 
 	full_val = ((r & 0xff) >> (8 - fbdev->len_r)) << fbdev->off_r;
 	full_val |= ((g & 0xff) >> (8 - fbdev->len_g)) << fbdev->off_g;

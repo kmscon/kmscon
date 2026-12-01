@@ -47,6 +47,8 @@ struct display_ops {
 	int (*swap)(struct display *disp);
 	bool (*is_swapping)(struct display *disp);
 	int (*blend)(struct display *disp, const struct video_blend_req *req);
+	int (*blit)(struct display *disp, const uint32_t *pixels, unsigned int width,
+		    unsigned int height, int32_t x, int32_t y);
 	int (*clear)(struct display *disp, uint8_t r, uint8_t g, uint8_t b);
 	void (*set_damage)(struct display *disp, size_t n_rect, struct video_rect *damages);
 	bool (*has_damage)(struct display *disp);
@@ -66,6 +68,24 @@ struct video_ops {
 	void (*sleep)(struct video *video);
 	int (*wake_up)(struct video *video);
 };
+
+/* Blend the premultiplied ARGB8888 pixel @src over the XRGB8888 pixel @dst */
+static inline uint32_t video_blend_argb(uint32_t dst, uint32_t src)
+{
+	uint32_t a = src >> 24;
+	uint32_t out = 0;
+	unsigned int shift;
+
+	if (a == 255)
+		return src & 0xffffff;
+	if (!a)
+		return dst;
+
+	for (shift = 0; shift < 24; shift += 8)
+		out |= (((src >> shift) & 0xff) + ((dst >> shift) & 0xff) * (255 - a) / 255)
+		       << shift;
+	return out;
+}
 
 /* display */
 

@@ -164,6 +164,8 @@ int display_show_cursor(struct display *disp, int32_t x, int32_t y);
 int display_hide_cursor(struct display *disp);
 
 int display_blend(struct display *disp, const struct video_blend_req *req);
+int display_blit(struct display *disp, const uint32_t *pixels, unsigned int width,
+		 unsigned int height, int32_t x, int32_t y);
 void display_set_damage(struct display *disp, size_t n_rect, struct video_rect *damages);
 bool display_has_damage(struct display *disp);
 
