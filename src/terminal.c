@@ -196,9 +196,8 @@ static void do_redraw_screen(struct screen *scr)
 			    scr->term->cursor_blinking);
 	else
 		render_draw(scr->rdr, scr->term->vte, scr->term->cursor_blinking);
-	if (scr->term->pointer.visible)
-		render_draw_pointer(scr->rdr, scr->term->font, scr->term->pointer.x,
-				    scr->term->pointer.y);
+	render_draw_pointer(scr->rdr, scr->term->font, scr->term->pointer.x, scr->term->pointer.y,
+			    scr->term->pointer.visible);
 	render_render(scr->rdr);
 
 	ret = display_swap(scr->disp);
@@ -1001,26 +1000,6 @@ static void handle_pointer_button(struct kmscon_terminal *term, struct input_poi
 	}
 }
 
-static void hw_cursor_show(struct kmscon_terminal *term, int32_t x, int32_t y)
-{
-	struct screen *scr;
-
-	dlist_for_each_entry(scr, &term->screens, list)
-	{
-		render_show_cursor(scr->rdr, term->font, x, y);
-	}
-}
-
-static void hw_cursor_hide(struct kmscon_terminal *term)
-{
-	struct screen *scr;
-
-	dlist_for_each_entry(scr, &term->screens, list)
-	{
-		render_hide_cursor(scr->rdr);
-	}
-}
-
 static void pointer_event(struct input *input, struct input_pointer_event *ev, void *data)
 {
 	struct kmscon_terminal *term = data;
@@ -1039,7 +1018,6 @@ static void pointer_event(struct input *input, struct input_pointer_event *ev, v
 		coord_to_cell(term, term->pointer.x, term->pointer.y, &term->pointer.posx,
 			      &term->pointer.posy);
 		term->pointer.visible = true;
-		hw_cursor_show(term, ev->pointer_x, ev->pointer_y);
 	}
 
 	if (tsm_vte_mouse_enabled(term->vte) && ev->event != POINTER_SYNC) {
@@ -1076,7 +1054,7 @@ static void pointer_event(struct input *input, struct input_pointer_event *ev, v
 	case POINTER_HIDE_TIMEOUT:
 		tsm_vte_selection_reset(term->vte);
 		term->pointer.visible = false;
-		hw_cursor_hide(term);
+		redraw_all(term);
 		break;
 	}
 }
@@ -1167,9 +1145,6 @@ void terminal_refresh_displays(struct kmscon_terminal *term)
 {
 	struct screen *scr;
 
-	if (term->pointer.visible)
-		hw_cursor_show(term, term->pointer.x, term->pointer.y);
-
 	dlist_for_each_entry(scr, &term->screens, list)
 	{
 		render_resize(scr->rdr, term->cols, term->rows);
@@ -1206,8 +1181,13 @@ void terminal_activate(struct kmscon_terminal *term)
 
 void terminal_deactivate(struct kmscon_terminal *term)
 {
+	struct screen *scr;
+
 	term->awake = false;
-	hw_cursor_hide(term);
+	dlist_for_each_entry(scr, &term->screens, list)
+	{
+		render_hide_cursor(scr->rdr);
+	}
 	if (term->conf->blink) {
 		ev_timer_disable(term->blink_timer);
 		ev_timer_disable(term->blink_cursor);

@@ -534,29 +534,72 @@ static void scale_pointer(struct render *rdr, struct kmscon_font *font, int32_t 
 	*y = *y * (int32_t)FONT_HEIGHT(rdr) / (int32_t)font->height;
 }
 
+/*
+ * Move the HW cursor of the display to this position, which is clamped to the
+ * text area, and rotated like the render.
+ */
+static void show_cursor(struct render *rdr, int32_t x, int32_t y)
+{
+	int32_t sw, sh;
+
+	sw = rdr->cols * FONT_WIDTH(rdr);
+	sh = rdr->rows * FONT_HEIGHT(rdr);
+	if (sw > 0 && x >= sw)
+		x = sw - 1;
+	if (sh > 0 && y >= sh)
+		y = sh - 1;
+
+	switch (rdr->orientation) {
+	default:
+	case OR_NORMAL:
+		display_show_cursor(rdr->disp, x, y);
+		break;
+	case OR_UPSIDE_DOWN:
+		display_show_cursor(rdr->disp, sw - x, sh - y);
+		break;
+	case OR_RIGHT:
+		display_show_cursor(rdr->disp, sh - y, x);
+		break;
+	case OR_LEFT:
+		display_show_cursor(rdr->disp, y, sw - x);
+		break;
+	}
+}
+
 /**
  * render_draw_pointer:
  * @rdr: valid render object
  * @font: font the position is relative to
  * @x: X-position of the center of the pointer in pixel
  * @y: Y-position of the center of the pointer in pixel
+ * @visible: whether the pointer is visible
  *
- * This draws a single I glyph at the requested position, if the HW cursor is
- * not in use. The position is a pixel position! You must precede this call
- * with render_prepare(). Use this function to feed the mouse pointer into the
+ * If the HW cursor is in use, this moves it to the requested position, or
+ * hides it. Otherwise this draws a single I glyph at the requested position.
+ * The position is a pixel position! You must precede this call with
+ * render_prepare(). Use this function to feed the mouse pointer into the
  * rendering pipeline and finally call render_render().
  *
  * Returns: 0 on success or negative error code if it couldn't be drawn.
  */
-int render_draw_pointer(struct render *rdr, struct kmscon_font *font, int32_t x, int32_t y)
+int render_draw_pointer(struct render *rdr, struct kmscon_font *font, int32_t x, int32_t y,
+			bool visible)
 {
-	if (!rdr || !rdr->rendering || !rdr->ops->draw_pointer)
+	if (!rdr || !rdr->rendering)
 		return -EINVAL;
 
-	if (rdr->hw_cursor)
+	if (!visible) {
+		render_hide_cursor(rdr);
 		return 0;
+	}
 
 	scale_pointer(rdr, font, &x, &y);
+	if (rdr->hw_cursor) {
+		show_cursor(rdr, x, y);
+		return 0;
+	}
+	if (!rdr->ops->draw_pointer)
+		return -EINVAL;
 	return rdr->ops->draw_pointer(rdr, x, y);
 }
 
@@ -581,51 +624,6 @@ int render_render(struct render *rdr)
 	rdr->rendering = false;
 
 	return ret;
-}
-
-/**
- * render_show_cursor:
- * @rdr: valid render object
- * @font: font the position is relative to
- * @x: X position in pixels, in the text area
- * @y: Y position in pixels, in the text area
- *
- * Move the HW cursor of the display to this position, which is clamped to the
- * text area, and rotated like the render. Does nothing if HW cursor is not in
- * use.
- */
-SHL_EXPORT
-void render_show_cursor(struct render *rdr, struct kmscon_font *font, int32_t x, int32_t y)
-{
-	int32_t sw, sh;
-
-	if (!rdr || !rdr->font || !rdr->hw_cursor)
-		return;
-
-	scale_pointer(rdr, font, &x, &y);
-
-	sw = rdr->cols * FONT_WIDTH(rdr);
-	sh = rdr->rows * FONT_HEIGHT(rdr);
-	if (sw > 0 && x >= sw)
-		x = sw - 1;
-	if (sh > 0 && y >= sh)
-		y = sh - 1;
-
-	switch (rdr->orientation) {
-	default:
-	case OR_NORMAL:
-		display_show_cursor(rdr->disp, x, y);
-		break;
-	case OR_UPSIDE_DOWN:
-		display_show_cursor(rdr->disp, sw - x, sh - y);
-		break;
-	case OR_RIGHT:
-		display_show_cursor(rdr->disp, sh - y, x);
-		break;
-	case OR_LEFT:
-		display_show_cursor(rdr->disp, y, sw - x);
-		break;
-	}
 }
 
 static inline uint32_t argb(uint8_t a, uint8_t r, uint8_t g, uint8_t b)
