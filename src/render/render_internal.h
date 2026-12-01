@@ -56,6 +56,10 @@ struct render {
 	uint32_t *pointer;
 	unsigned int pointer_w;
 	unsigned int pointer_h;
+	/* software pointer to blend over the frame, in pixels of the display */
+	bool pointer_visible;
+	int32_t pointer_x;
+	int32_t pointer_y;
 };
 
 struct render_cursor {
@@ -76,7 +80,8 @@ struct render_ops {
 	int (*rotate)(struct render *rdr, enum Orientation orientation);
 	int (*prepare)(struct render *rdr, struct tsm_attr *attr);
 	int (*draw)(struct render *rdr, const struct tsm_cell *cells, struct render_cursor *cursor);
-	int (*draw_pointer)(struct render *rdr, unsigned int x, unsigned int y);
+	/* mark the text in this rectangle, in pixels of the text area, as damaged */
+	void (*damage)(struct render *rdr, int32_t x1, int32_t y1, int32_t x2, int32_t y2);
 	int (*render)(struct render *rdr);
 };
 

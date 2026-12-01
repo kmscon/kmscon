@@ -19,6 +19,11 @@ int display_show_cursor(struct display *disp, int32_t x, int32_t y)
 {
 	return 0;
 }
+int display_blit(struct display *disp, const uint32_t *pixels, unsigned int width,
+		 unsigned int height, int32_t x, int32_t y)
+{
+	return 0;
+}
 int display_hide_cursor(struct display *disp)
 {
 	return 0;
