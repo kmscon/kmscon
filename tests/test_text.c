@@ -24,6 +24,10 @@ int display_blit(struct display *disp, const uint32_t *pixels, unsigned int widt
 {
 	return 0;
 }
+int display_update_cursor(struct display *disp)
+{
+	return -EOPNOTSUPP;
+}
 int display_hide_cursor(struct display *disp)
 {
 	return 0;

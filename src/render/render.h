@@ -79,6 +79,8 @@ int render_prepare(struct render *rdr, struct tsm_attr *attr, bool blinking);
 int render_draw(struct render *rdr, struct tsm_vte *vte, bool cursor_blink);
 int render_draw_pointer(struct render *rdr, struct kmscon_font *font, int32_t x, int32_t y,
 			bool visible);
+int render_move_cursor(struct render *rdr, struct kmscon_font *font, int32_t x, int32_t y,
+		       bool visible);
 int render_render(struct render *rdr);
 void render_hide_cursor(struct render *rdr);
 void render_refresh_cursor(struct render *rdr);
