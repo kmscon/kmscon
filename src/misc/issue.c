@@ -514,6 +514,7 @@ static char *expand_issue(const char *raw, size_t raw_len, char *pty_name, size_
 			expand_all_ip(&pos, end, out, book, false);
 			break;
 		default:
+			fputc(code, out);
 			break;
 		}
 	}
