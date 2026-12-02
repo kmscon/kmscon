@@ -1,0 +1,168 @@
+# kmscon.toml - kmscon configuration
+#
+# Copy it to /etc/kmscon/kmscon.toml, and uncomment the options to change.
+# The values shown are the defaults. See kmscon.toml(5) for details.
+#
+# The few command line options (--vt, --switchvt, --login, --oneshot,
+# --no-issue, --verbose, --debug, --silent) override this file.
+
+# Log level: "warning", "notice", "info" or "debug".
+# Overridden by --silent, --verbose and --debug.
+#log-level = "notice"
+
+# Use libseat for the seat management, and the input and video devices
+#libseat = false
+
+[session]
+# Maximum number of sessions
+#max = 50
+# Allow to create and close sessions with the keyboard shortcuts
+#keyboard-control = false
+
+[terminal]
+# TERM environment variable of the login process. The default is set at
+# build time, with the meson "term" option.
+#term = "kmscon"
+# Login process and its arguments. Overridden by --login -- args
+#login = ["/bin/login", "-p"]
+# Reset the environment of the login process
+#reset-env = true
+# Number of lines kept in the scroll-back buffer
+#scrollback = 1000
+# Send delete (^?) instead of backspace (^H) when backspace is pressed
+#backspace-sends-delete = true
+# Forward the terminal bell to the console
+#bell = false
+# Allow cursor and text blinking
+#blink = true
+# Lock a terminal not used for this time, in seconds, 0 to disable
+#lock-timeout = 0
+
+[issue]
+# Show /etc/issue before the login prompt. Overridden by --no-issue
+#show = true
+# Files and directories searched for the issue text, in this order.
+# In a directory, the *.issue files are read in alphabetical order.
+#path = ["/etc/issue", "/etc/issue.d", "/run/issue", "/run/issue.d",
+#        "/usr/lib/issue", "/usr/lib/issue.d"]
+
+[asciicast]
+# Play this asciinema recording when the terminal opens
+#file = "/usr/share/kmscon/welcome.cast"
+# Play it in a loop
+#loop = false
+
+[keyboard]
+# XKB keyboard description, see xkeyboard-config(7).
+# By default, the system keyboard configuration is used.
+#model = "pc105"
+#layout = "us"
+#variant = ""
+#options = ""
+# Or a complete XKB keymap file, instead of the above
+#keymap = "/etc/kmscon/keymap.xkb"
+# XKB compose file, for dead keys and the compose key
+#compose-file = "/usr/share/X11/locale/en_US.UTF-8/Compose"
+# Delay before the key repeat starts, in milliseconds
+#repeat-delay = 250
+# Delay between two key repeats, in milliseconds
+#repeat-interval = 50
+
+[mouse]
+# Enable mouse support: selection, wheel scrolling and mouse reporting
+#enabled = true
+# Invert the mouse wheel direction
+#natural-scrolling = false
+
+[keys]
+# Keyboard shortcuts: modifiers and a key, separated by "+", like "Ctrl+Shift+c".
+# Modifiers: Shift, Ctrl, Alt, Logo and Lock. Keys are XKB keysym names,
+# case-sensitive (see xkbcommon-keysyms.h). Use a list for several shortcuts,
+# and "" or [] to disable one.
+#scroll-up = "Shift+Up"
+#scroll-down = "Shift+Down"
+#page-up = "Shift+Prior"
+#page-down = "Shift+Next"
+#zoom-in = ["Ctrl+plus", "Ctrl+equal"]
+#zoom-out = "Ctrl+minus"
+#session-next = "Ctrl+Logo+Right"
+#session-prev = "Ctrl+Logo+Left"
+#session-close = "Ctrl+Logo+BackSpace"
+#terminal-new = "Ctrl+Logo+Return"
+#rotate-cw = ["Logo+plus", "Logo+equal"]
+#rotate-ccw = "Logo+minus"
+#lock = "Logo+l"
+#reboot = []
+# Switch VT with Alt+Fn, Alt+Left/Right and Logo+Left/Right, like fbcon
+#fbcon-vt-switch = true
+
+[video]
+# Use DRM if available, or else fbdev
+#drm = true
+# Use 3D hardware acceleration (OpenGL ES) if available
+#hwaccel = false
+# GPUs to use: "all", "aux" or "primary"
+#gpus = "all"
+# Keep the current video mode, instead of setting the preferred one.
+# Ignored for the outputs with a mode in [[video.output]].
+#keep-mode = false
+# With several monitors: "scaled", "largest" or "clone"
+#multi-monitor = "scaled"
+# Turn the screens off after this inactivity time, in seconds, 0 to disable
+#dpms-timeout = 600
+# Always draw the mouse pointer in software, without the hardware cursor
+#software-cursor = false
+
+# Settings of the outputs (monitors). Each [[video.output]] applies to the
+# outputs matching its gpu and connector, which are both optional. The most
+# precise match is used. The names are in the log:
+#   journalctl -u kmsconvt@* | grep Display
+#[[video.output]]
+#gpu = "pci-0000:0d:00.0"
+#connector = "HDMI-A-1"
+# Video mode, "<width>x<height>" or "<width>x<height>@<refresh rate>"
+#mode = "1920x1080@60"
+# Rotation: "normal", "left", "right" or "upside-down"
+#rotation = "normal"
+# Set it to false to not use this output
+#enabled = true
+
+[font]
+# Font engine: "freetype", "pango", "unifont", "psf" or "8x16".
+# By default, the first one available.
+#engine = "freetype"
+# Font name, for fontconfig
+#name = "monospace"
+# Font size in pixels, 0 to choose it from the screen resolution
+#size = 0
+
+[palette]
+# Color palette: "default", "legacy", "vga", "nord", "solarized",
+# "solarized-black", "solarized-white", "soft-black", "base16-dark",
+# "base16-light", or "custom" for the colors below
+#name = "default"
+#black = "#000000"
+#red = "#cd0000"
+#green = "#00cd00"
+#yellow = "#cdcd00"
+#blue = "#0000ee"
+#magenta = "#cd00cd"
+#cyan = "#00cdcd"
+#light-grey = "#e5e5e5"
+#dark-grey = "#7f7f7f"
+#light-red = "#ff0000"
+#light-green = "#00ff00"
+#light-yellow = "#ffff00"
+#light-blue = "#5c5cff"
+#light-magenta = "#ff00ff"
+#light-cyan = "#00ffff"
+#white = "#ffffff"
+#foreground = "#e5e5e5"
+#background = "#000000"
+
+# Settings for a specific seat. Each [seat.<name>] table can contain any of the
+# tables above, and overrides the settings above for this seat only.
+#[seat.seat1.keyboard]
+#layout = "fr"
+#[seat.seat1.font]
+#size = 24

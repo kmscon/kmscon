@@ -37,7 +37,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include "asciinema.h"
-#include "conf.h"
 #include "config.h"
 #include "dbus.h"
 #include "font/font.h"
@@ -102,7 +101,7 @@ struct kmscon_terminal {
 
 	struct kmscon_font *font;
 	/* Automatically adjust font size to fit terminal size
-	 * set to false if font-size is set in kmscon.conf, or
+	 * set to false if the font size is set in kmscon.toml, or
 	 * after zoom in/out
 	 */
 	bool auto_font_size;

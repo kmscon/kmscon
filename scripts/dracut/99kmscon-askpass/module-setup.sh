@@ -22,7 +22,7 @@ install() {
         systemd-tty-ask-password-agent
 
     inst_multiple -o \
-        /etc/kmscon/kmscon.conf
+        /etc/kmscon/kmscon.toml
 
     inst_multiple -o \
         "${systemdsystemunitdir}/systemd-ask-password-kmscon.path" \

@@ -27,15 +27,16 @@
 #include <paths.h>
 #include <signal.h>
 #include <stdbool.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/signalfd.h>
-#include "conf.h"
 #include "config.h"
 #include "dbus.h"
 #include "render/render.h"
 #include "seat.h"
 #include "shl/eloop.h"
+#include "shl/githead.h"
 #include "shl/log.h"
 #include "shl/module.h"
 #include "video/video.h"
@@ -167,6 +168,36 @@ err_app:
 	return ret;
 }
 
+static void print_version(bool verbose)
+{
+	printf("kmscon version %s\n", shl_git_head);
+	if (!verbose)
+		return;
+
+	printf("Compiled: %s %s\n", __DATE__, __TIME__);
+	printf("Build options:\n");
+#ifdef BUILD_ENABLE_VIDEO_DRM2D
+	printf("  - DRM 2D support: enabled\n");
+#else
+	printf("  - DRM 2D support: disabled\n");
+#endif
+#ifdef BUILD_ENABLE_VIDEO_DRM3D
+	printf("  - DRM 3D support: enabled\n");
+#else
+	printf("  - DRM 3D support: disabled\n");
+#endif
+#ifdef BUILD_ENABLE_VIDEO_FBDEV
+	printf("  - FBDEV support: enabled\n");
+#else
+	printf("  - FBDEV support: disabled\n");
+#endif
+#ifdef BUILD_ENABLE_FONT_PANGO
+	printf("  - Pango font support: enabled\n");
+#else
+	printf("  - Pango font support: disabled\n");
+#endif
+}
+
 int main(int argc, char **argv)
 {
 	int ret;
@@ -181,14 +212,18 @@ int main(int argc, char **argv)
 	}
 	conf = conf_ctx_get_mem(conf_ctx);
 
-	ret = kmscon_conf_load_main(conf_ctx, argc, argv);
+	ret = kmscon_conf_load_main(conf_ctx, argc, argv, BUILD_CONFIG_DIR "/kmscon.toml",
+				    BUILD_DEFAULT_TERM);
 	if (ret)
 		log_error("cannot load configuration: %d", ret);
 
 	if (conf->exit) {
+		if (conf->version)
+			print_version(conf->verbose);
 		kmscon_conf_free(conf_ctx);
 		return 0;
 	}
+	log_print_init("kmscon");
 
 	kmscon_load_modules();
 	kmscon_font_register(&kmscon_font_8x16_ops);
