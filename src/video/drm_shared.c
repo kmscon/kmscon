@@ -1459,10 +1459,11 @@ static void init_modes(struct display *disp, drmModeConnector *conn)
 	if (current_crtc)
 		drmModeFreeCrtc(current_crtc);
 
-	if (video->use_original)
-		ddrm->current_mode = &ddrm->original_mode;
-	else if (!is_mode_null(&ddrm->desired_mode))
+	/* A mode set in the configuration for this output wins over keep-mode */
+	if (!is_mode_null(&ddrm->desired_mode))
 		ddrm->current_mode = &ddrm->desired_mode;
+	else if (video->use_original)
+		ddrm->current_mode = &ddrm->original_mode;
 	else
 		ddrm->current_mode = &ddrm->default_mode;
 
