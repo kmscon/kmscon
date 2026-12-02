@@ -57,6 +57,7 @@ struct display_ops {
 	void (*destroy_cursor)(struct display *disp);
 	int (*show_cursor)(struct display *disp, int32_t x, int32_t y);
 	int (*hide_cursor)(struct display *disp);
+	int (*update_cursor)(struct display *disp);
 };
 
 struct video_ops {

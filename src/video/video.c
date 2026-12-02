@@ -416,6 +416,27 @@ int display_hide_cursor(struct display *disp)
 	return -EOPNOTSUPP;
 }
 
+/**
+ * display_update_cursor:
+ * @disp: display
+ *
+ * Apply the changes of display_show_cursor() and display_hide_cursor()
+ * without drawing a new frame. Otherwise they are applied by the next
+ * display_swap().
+ *
+ * Returns: 0 on success, -EOPNOTSUPP if the display needs a new frame.
+ */
+SHL_EXPORT
+int display_update_cursor(struct display *disp)
+{
+	if (!disp || !display_is_online(disp) || !video_is_awake(disp->video))
+		return -EINVAL;
+
+	if (disp->ops->update_cursor)
+		return disp->ops->update_cursor(disp);
+	return -EOPNOTSUPP;
+}
+
 SHL_EXPORT
 void display_set_damage(struct display *disp, size_t n_rect, struct video_rect *damages)
 {

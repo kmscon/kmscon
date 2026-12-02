@@ -525,6 +525,7 @@ static const struct display_ops drm_display_ops = {
 	.destroy_cursor = drm_display_destroy_cursor,
 	.show_cursor = drm_display_show_cursor,
 	.hide_cursor = drm_display_hide_cursor,
+	.update_cursor = drm_display_update_cursor,
 };
 
 static void show_displays(struct video *video)
