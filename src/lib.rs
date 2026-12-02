@@ -12,6 +12,10 @@ pub(crate) mod shl {
     pub mod log;
 }
 
+mod font {
+    pub mod blocks;
+}
+
 mod misc {
     pub mod issue;
     mod issue_network;
