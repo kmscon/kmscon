@@ -594,6 +594,7 @@ static int drm3d_video_init(struct video *video, int fd)
 	EGLint gbmFmt;
 	EGLint cfgId;
 	EGLint err;
+	bool env_clear;
 
 	v3d = calloc(1, sizeof(*v3d));
 	if (!v3d)
@@ -605,6 +606,9 @@ static int drm3d_video_init(struct video *video, int fd)
 	vdrm = video->data;
 
 	log_debug("initialize 3D layer on %p", video);
+
+	env_clear = getenv("MESA_SHADER_CACHE_DISABLE") == NULL;
+	setenv("MESA_SHADER_CACHE_DISABLE", "1", 0);
 
 	v3d->gbm = gbm_create_device(vdrm->fd);
 	if (!v3d->gbm) {
@@ -717,6 +721,8 @@ static int drm3d_video_init(struct video *video, int fd)
 			    "rendering may be slower than usual");
 
 	free(cfgs);
+	if (env_clear)
+		unsetenv("MESA_SHADER_CACHE_DISABLE");
 	return 0;
 
 err_ctx:
@@ -728,6 +734,8 @@ err_disp:
 err_gbm:
 	gbm_device_destroy(v3d->gbm);
 err_video:
+	if (env_clear)
+		unsetenv("MESA_SHADER_CACHE_DISABLE");
 	drm_video_destroy(video);
 err_free:
 	free(v3d);
