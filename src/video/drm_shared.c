@@ -519,9 +519,13 @@ int drm_display_show_cursor(struct display *disp, int32_t x, int32_t y)
 	if (!cursor->active)
 		return -EINVAL;
 
+	if (cursor->visible && cursor->x == x && cursor->y == y)
+		return 0;
+
 	cursor->x = x;
 	cursor->y = y;
 	cursor->visible = true;
+	cursor->dirty = true;
 
 	return 0;
 }
@@ -535,6 +539,7 @@ int drm_display_hide_cursor(struct display *disp)
 		return 0;
 
 	cursor->visible = false;
+	cursor->dirty = true;
 
 	return 0;
 }
@@ -604,6 +609,52 @@ void drm_display_free_properties(struct display *disp)
 	drmModeDestroyPropertyBlob(vdrm->fd, ddrm->mode_blob_id);
 }
 
+/* Set the properties of the cursor plane, if there is one */
+static int prepare_cursor(drmModeAtomicReq *req, struct drm_display *ddrm, bool cursor_hotspot)
+{
+	struct drm_object *cp = &ddrm->cursor_plane;
+	struct drm_cursor *cursor = &ddrm->cursor;
+
+	if (!cp->id)
+		return 0;
+
+	if (cursor->active && cursor->visible) {
+		if (cursor_hotspot) {
+			if (set_drm_object_property(req, cp, "HOTSPOT_X", cursor->hot_x) < 0)
+				return -1;
+			if (set_drm_object_property(req, cp, "HOTSPOT_Y", cursor->hot_y) < 0)
+				return -1;
+		}
+		if (set_drm_object_property(req, cp, "FB_ID", cursor->fb_id) < 0)
+			return -1;
+		if (set_drm_object_property(req, cp, "CRTC_ID", ddrm->crtc.id) < 0)
+			return -1;
+		if (set_drm_object_property(req, cp, "SRC_X", 0) < 0)
+			return -1;
+		if (set_drm_object_property(req, cp, "SRC_Y", 0) < 0)
+			return -1;
+		if (set_drm_object_property(req, cp, "SRC_W", (uint64_t)cursor->width << 16) < 0)
+			return -1;
+		if (set_drm_object_property(req, cp, "SRC_H", (uint64_t)cursor->height << 16) < 0)
+			return -1;
+		if (set_drm_object_property(req, cp, "CRTC_X", cursor->x - cursor->hot_x) < 0)
+			return -1;
+		if (set_drm_object_property(req, cp, "CRTC_Y", cursor->y - cursor->hot_y) < 0)
+			return -1;
+		if (set_drm_object_property(req, cp, "CRTC_W", cursor->width) < 0)
+			return -1;
+		if (set_drm_object_property(req, cp, "CRTC_H", cursor->height) < 0)
+			return -1;
+	} else {
+		if (set_drm_object_property(req, cp, "FB_ID", 0) < 0)
+			return -1;
+		if (set_drm_object_property(req, cp, "CRTC_ID", 0) < 0)
+			return -1;
+	}
+
+	return 0;
+}
+
 int drm_prepare_commit(int fd, struct drm_display *ddrm, drmModeAtomicReq *req, uint32_t fb,
 		       uint32_t width, uint32_t height, bool cursor_hotspot)
 {
@@ -658,52 +709,7 @@ int drm_prepare_commit(int fd, struct drm_display *ddrm, drmModeAtomicReq *req, 
 		}
 	}
 
-	if (ddrm->cursor_plane.id) {
-		struct drm_object *cp = &ddrm->cursor_plane;
-		struct drm_cursor *cursor = &ddrm->cursor;
-
-		if (cursor->active && cursor->visible) {
-			if (cursor_hotspot) {
-				if (set_drm_object_property(req, cp, "HOTSPOT_X", cursor->hot_x) <
-				    0)
-					return -1;
-				if (set_drm_object_property(req, cp, "HOTSPOT_Y", cursor->hot_y) <
-				    0)
-					return -1;
-			}
-			if (set_drm_object_property(req, cp, "FB_ID", cursor->fb_id) < 0)
-				return -1;
-			if (set_drm_object_property(req, cp, "CRTC_ID", ddrm->crtc.id) < 0)
-				return -1;
-			if (set_drm_object_property(req, cp, "SRC_X", 0) < 0)
-				return -1;
-			if (set_drm_object_property(req, cp, "SRC_Y", 0) < 0)
-				return -1;
-			if (set_drm_object_property(req, cp, "SRC_W",
-						    (uint64_t)cursor->width << 16) < 0)
-				return -1;
-			if (set_drm_object_property(req, cp, "SRC_H",
-						    (uint64_t)cursor->height << 16) < 0)
-				return -1;
-			if (set_drm_object_property(req, cp, "CRTC_X", cursor->x - cursor->hot_x) <
-			    0)
-				return -1;
-			if (set_drm_object_property(req, cp, "CRTC_Y", cursor->y - cursor->hot_y) <
-			    0)
-				return -1;
-			if (set_drm_object_property(req, cp, "CRTC_W", cursor->width) < 0)
-				return -1;
-			if (set_drm_object_property(req, cp, "CRTC_H", cursor->height) < 0)
-				return -1;
-		} else {
-			if (set_drm_object_property(req, cp, "FB_ID", 0) < 0)
-				return -1;
-			if (set_drm_object_property(req, cp, "CRTC_ID", 0) < 0)
-				return -1;
-		}
-	}
-
-	return 0;
+	return prepare_cursor(req, ddrm, cursor_hotspot);
 }
 
 static void free_damage_blob(int fd, struct drm_display *ddrm)
@@ -1089,6 +1095,7 @@ static int pageflip(int fd, struct display *disp, uint32_t fb)
 		return ret;
 	}
 	free_damage_blob(fd, ddrm);
+	ddrm->cursor.dirty = false;
 	return 0;
 }
 
@@ -1124,6 +1131,48 @@ bool drm_is_swapping(struct display *disp)
 	return (disp->flags & DISPLAY_VSYNC) != 0;
 }
 
+/*
+ * Apply the cursor changes with an atomic commit of the cursor plane only, so
+ * the screen doesn't need to be redrawn. It completes like a page flip, so the
+ * next swap waits for it. If a page flip is pending, the changes are applied
+ * when it completes.
+ */
+int drm_display_update_cursor(struct display *disp)
+{
+	struct drm_display *ddrm = disp->data;
+	struct drm_video *vdrm = disp->video->data;
+	drmModeAtomicReq *req;
+	int ret;
+
+	if (vdrm->legacy || !ddrm->cursor_plane.id)
+		return -EOPNOTSUPP;
+
+	if (!ddrm->cursor.dirty || (disp->flags & DISPLAY_VSYNC))
+		return 0;
+
+	if (disp->dpms != DPMS_ON)
+		return -EINVAL;
+
+	req = drmModeAtomicAlloc();
+	if (!req)
+		return -ENOMEM;
+
+	ret = prepare_cursor(req, ddrm, vdrm->cursor_hotspot);
+	if (!ret)
+		ret = drmModeAtomicCommit(vdrm->fd, req,
+					  DRM_MODE_PAGE_FLIP_EVENT | DRM_MODE_ATOMIC_NONBLOCK,
+					  disp->video);
+	drmModeAtomicFree(req);
+	if (ret < 0)
+		return ret;
+
+	ddrm->cursor.dirty = false;
+	/* released in display_event(), like for a page flip */
+	display_ref(disp);
+	disp->flags |= DISPLAY_VSYNC;
+	return 0;
+}
+
 static void drm_display_pflip(struct display *disp)
 {
 	struct drm_video *vdrm = disp->video->data;
@@ -1133,6 +1182,10 @@ static void drm_display_pflip(struct display *disp)
 		vdrm->page_flip(disp);
 
 	PAGEFLIP_CB(disp);
+
+	/* the cursor moved while the page flip was pending, and no new frame
+	 * was drawn */
+	drm_display_update_cursor(disp);
 }
 
 static void display_event(int fd, unsigned int frame, unsigned int sec, unsigned int usec,
