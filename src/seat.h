@@ -34,7 +34,6 @@
 
 #include <stdbool.h>
 #include <sys/types.h>
-#include "conf.h"
 #include "config.h"
 #include "shl/eloop.h"
 

@@ -12,6 +12,8 @@ pub(crate) mod shl {
     pub mod log;
 }
 
+mod config;
+
 mod font {
     pub mod blocks;
 }

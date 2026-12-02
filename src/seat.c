@@ -36,7 +36,6 @@
 #include <string.h>
 #include <sys/reboot.h>
 #include <unistd.h>
-#include "conf.h"
 #include "config.h"
 #include "input/input.h"
 #include "monitor.h"
@@ -751,6 +750,16 @@ int kmscon_seat_new(struct kmscon_seat **out, struct conf_ctx *main_conf,
 		log_error("cannot parse seat configuration on seat %s: %d", seat->name, ret);
 		goto err_conf;
 	}
+
+#if !defined(BUILD_ENABLE_VIDEO_DRM2D) && !defined(BUILD_ENABLE_VIDEO_DRM3D)
+	/* drmAvailable() is broken, as it only checks for GPU 0, but with
+	 * simpledrm, the first GPU is often GPU 1. So only check if drm2d or
+	 * drm3d is built. */
+	if (seat->conf->drm) {
+		log_info("no DRM runtime support available; disabling drm");
+		seat->conf->drm = false;
+	}
+#endif
 
 	input_set_conf(seat->input, seat->conf->xkb_repeat_delay, seat->conf->xkb_repeat_rate,
 		       seat->conf->mouse);

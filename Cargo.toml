@@ -18,6 +18,8 @@ crate-type = ["staticlib", "rlib"]
 [dependencies]
 vte = "0.15"
 unicode-width = "0.2"
+# kmscon.toml parser, without serde
+toml-span = { version = "0.7", default-features = false }
 
 [[test]]
 name = "golden"
