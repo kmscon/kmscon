@@ -264,6 +264,33 @@ void kmscon_font_unref(struct kmscon_font *font)
 	free(font);
 }
 
+/*
+ * Draws the Block Element or Box Drawing symbol @ch directly, without the font
+ * backend, with the cell size of @font.
+ */
+static struct kmscon_glyph *blocks_render(struct kmscon_font *font, uint32_t ch)
+{
+	struct kmscon_glyph *glyph;
+	unsigned int w = font->width;
+	unsigned int h = font->height;
+
+	if (!w || !h)
+		return NULL;
+
+	glyph = malloc(sizeof(*glyph) + w * h);
+	if (!glyph)
+		return NULL;
+
+	glyph->double_width = false;
+	glyph->buf.width = w;
+	glyph->buf.height = h;
+	if (!kmscon_font_blocks_draw(ch, w, h, glyph->buf.data)) {
+		free(glyph);
+		return NULL;
+	}
+	return glyph;
+}
+
 /**
  * kmscon_font_render:
  * @font: Valid font object
@@ -284,7 +311,7 @@ struct kmscon_glyph *kmscon_font_render(struct kmscon_font *font, struct kmscon_
 		return NULL;
 
 	if (kmscon_font_blocks_has_glyph(ch)) {
-		glyph = kmscon_font_blocks_render(font, ch);
+		glyph = blocks_render(font, ch);
 		if (glyph)
 			return glyph;
 	}

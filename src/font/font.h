@@ -111,8 +111,9 @@ bool kmscon_font_has_glyph(struct kmscon_font *font, struct kmscon_font_attr *at
 
 /* block elements, drawn without the font backend */
 
+/* implemented in Rust, in blocks.rs */
 bool kmscon_font_blocks_has_glyph(uint32_t ch);
-struct kmscon_glyph *kmscon_font_blocks_render(struct kmscon_font *font, uint32_t ch);
+bool kmscon_font_blocks_draw(uint32_t ch, unsigned int width, unsigned int height, uint8_t *data);
 
 /* modularized backends */
 
