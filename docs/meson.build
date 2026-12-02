@@ -4,11 +4,12 @@
 
 manpages = {
     '1': ['kmscon'],
-    '5': ['kmscon.conf'],
+    '5': ['kmscon.toml'],
 }
 
 data = configuration_data()
 data.set('CONFIG_DIR', prefix / sysconfdir)
+data.set('DEFAULT_TERM', get_option('term'))
 
 foreach section, pages : manpages
     foreach page : pages
