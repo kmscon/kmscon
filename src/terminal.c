@@ -71,6 +71,8 @@ struct screen {
 struct kmscon_pointer {
 	bool visible;
 	bool select;
+	/* the screen changed, not only the pointer position */
+	bool redraw;
 	int32_t x;
 	int32_t y;
 	unsigned int posx;
@@ -1000,6 +1002,24 @@ static void handle_pointer_button(struct kmscon_terminal *term, struct input_poi
 	}
 }
 
+/*
+ * If only the pointer moved, move the HW cursors without redrawing. Screens
+ * with a software pointer are redrawn.
+ */
+static void pointer_sync(struct kmscon_terminal *term)
+{
+	struct screen *scr;
+
+	dlist_for_each_entry(scr, &term->screens, list)
+	{
+		if (term->pointer.redraw ||
+		    render_move_cursor(scr->rdr, term->font, term->pointer.x, term->pointer.y,
+				       term->pointer.visible))
+			redraw_screen(scr);
+	}
+	term->pointer.redraw = false;
+}
+
 static void pointer_event(struct input *input, struct input_pointer_event *ev, void *data)
 {
 	struct kmscon_terminal *term = data;
@@ -1029,13 +1049,17 @@ static void pointer_event(struct input *input, struct input_pointer_event *ev, v
 	default:
 		break;
 	case POINTER_MOVED:
-		if (term->pointer.select)
+		if (term->pointer.select) {
 			update_selection(term->vte, term->pointer.posx, term->pointer.posy);
+			term->pointer.redraw = true;
+		}
 		break;
 	case POINTER_BUTTON:
 		handle_pointer_button(term, ev);
+		term->pointer.redraw = true;
 		break;
 	case POINTER_WHEEL:
+		term->pointer.redraw = true;
 		if (input_get_mods(term->input) & INPUT_CONTROL_MASK) {
 			if (ev->wheel > 0)
 				zoom_in(term);
@@ -1049,7 +1073,7 @@ static void pointer_event(struct input *input, struct input_pointer_event *ev, v
 		}
 		break;
 	case POINTER_SYNC:
-		redraw_all(term);
+		pointer_sync(term);
 		break;
 	case POINTER_HIDE_TIMEOUT:
 		tsm_vte_selection_reset(term->vte);

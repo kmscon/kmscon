@@ -603,6 +603,34 @@ static void pointer_position(struct render *rdr, int32_t x, int32_t y, int32_t *
 	}
 }
 
+/*
+ * Convert the pointer position (@x, @y), relative to @font, to the position on
+ * the display (@px, @py). (@x, @y) are updated to the position in pixels of
+ * the text area, clamped so the pointer image stays in it.
+ */
+static void pointer_to_display(struct render *rdr, struct kmscon_font *font, int32_t *x, int32_t *y,
+			       int32_t *px, int32_t *py)
+{
+	scale_pointer(rdr, font, x, y);
+	clamp_pointer(rdr, x, y);
+	pointer_position(rdr, *x, *y, px, py);
+}
+
+/* Move or hide the HW cursor, the change is applied on the next commit */
+static void set_hw_cursor(struct render *rdr, struct kmscon_font *font, int32_t x, int32_t y,
+			  bool visible)
+{
+	int32_t px, py;
+
+	if (!visible) {
+		display_hide_cursor(rdr->disp);
+		return;
+	}
+
+	pointer_to_display(rdr, font, &x, &y, &px, &py);
+	display_show_cursor(rdr->disp, px, py);
+}
+
 /**
  * render_draw_pointer:
  * @rdr: valid render object
@@ -627,22 +655,15 @@ int render_draw_pointer(struct render *rdr, struct kmscon_font *font, int32_t x,
 	if (!rdr || !rdr->rendering)
 		return -EINVAL;
 
-	if (!visible) {
-		render_hide_cursor(rdr);
-		return 0;
-	}
-
-	if (!rdr->pointer)
-		return -ENOMEM;
-
-	scale_pointer(rdr, font, &x, &y);
-	clamp_pointer(rdr, &x, &y);
-	pointer_position(rdr, x, y, &px, &py);
 	if (rdr->hw_cursor) {
-		display_show_cursor(rdr->disp, px, py);
+		set_hw_cursor(rdr, font, x, y, visible);
 		return 0;
 	}
 
+	if (!visible || !rdr->pointer)
+		return 0;
+
+	pointer_to_display(rdr, font, &x, &y, &px, &py);
 	rdr->pointer_visible = true;
 	rdr->pointer_x = px - rdr->pointer_w / 2;
 	rdr->pointer_y = py - rdr->pointer_h / 2;
@@ -652,6 +673,29 @@ int render_draw_pointer(struct render *rdr, struct kmscon_font *font, int32_t x,
 	if (rdr->ops->damage)
 		rdr->ops->damage(rdr, x - half_w, y - half_h, x + half_w, y + half_h);
 	return 0;
+}
+
+/**
+ * render_move_cursor:
+ * @rdr: valid render object
+ * @font: font the position is relative to
+ * @x: X-position of the center of the pointer in pixel
+ * @y: Y-position of the center of the pointer in pixel
+ * @visible: whether the pointer is visible
+ *
+ * Move or hide the HW cursor right away, without drawing a new frame.
+ *
+ * Returns: 0 on success, or a negative error code if the HW cursor is not in
+ * use, or if the display needs a new frame to move it.
+ */
+int render_move_cursor(struct render *rdr, struct kmscon_font *font, int32_t x, int32_t y,
+		       bool visible)
+{
+	if (!rdr || !rdr->hw_cursor || !rdr->font)
+		return -EOPNOTSUPP;
+
+	set_hw_cursor(rdr, font, x, y, visible);
+	return display_update_cursor(rdr->disp);
 }
 
 /**
