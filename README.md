@@ -43,9 +43,11 @@ On Debian-based system, to install the systemd service files in the right locati
 sudo apt install systemd-dev
 ```
 
+On openSUSE, systemd.pc is shipped by the systemd package.
+
 To build with manpages and documentation, the following is required:
- - xsltproc (packaged as `libxslt` in Fedora, or `xsltproc` in Ubuntu/Debian)
- - docbook stylesheets (packaged as `docbook-style-xsl` in Fedora, or `docbook-xsl` in Ubuntu/Debian)
+ - xsltproc (packaged as `libxslt` in Fedora, `xsltproc` in Ubuntu/Debian, or `libxslt-tools` in openSUSE)
+ - docbook stylesheets (packaged as `docbook-style-xsl` in Fedora, `docbook-xsl` in Ubuntu/Debian, or `docbook-xsl-stylesheets` in openSUSE)
 
 ## Download
 
