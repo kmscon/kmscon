@@ -1086,12 +1086,23 @@ static int pageflip(int fd, struct display *disp, uint32_t fb)
 
 	flags = DRM_MODE_PAGE_FLIP_EVENT | DRM_MODE_ATOMIC_NONBLOCK;
 	ret = drmModeAtomicCommit(fd, req, flags, disp->video);
+	if (ret == -EBUSY) {
+		/*
+		 * The driver is still completing the previous commit, which the
+		 * page-flip event can arrive before (seen with i915 on slow or
+		 * loaded machines). The frame is already drawn into the back
+		 * buffer, and the renderers only redraw the cells that changed in
+		 * the last two frames: dropping it would leave the other buffer
+		 * without this frame's changes until those cells change again.
+		 * Wait for the previous commit with a blocking one instead.
+		 */
+		log_debug("atomic pageflip busy for [%s], retrying blocking\n", disp->name);
+		ret = drmModeAtomicCommit(fd, req, DRM_MODE_PAGE_FLIP_EVENT, disp->video);
+	}
 	drmModeAtomicFree(req);
 
 	if (ret < 0) {
-		/* don't print error for EBUSY, as next pageflip will succeed */
-		if (ret != -EBUSY)
-			log_warn("atomic pageflip failed for [%s], %d\n", disp->name, ret);
+		log_warn("atomic pageflip failed for [%s], %d\n", disp->name, ret);
 		return ret;
 	}
 	free_damage_blob(fd, ddrm);
@@ -1114,8 +1125,13 @@ int drm_display_swap(struct display *disp, uint32_t fb)
 		ret = legacy_pageflip(vdrm->fd, disp, fb);
 	else
 		ret = pageflip(vdrm->fd, disp, fb);
-	if (ret)
+	if (ret) {
+		/* The frame drawn for this swap is not shown, so the buffers no
+		 * longer hold what the renderer's damage tracking expects: redraw
+		 * everything on the next frames. */
+		disp->flags |= DISPLAY_NEED_REDRAW;
 		return ret;
+	}
 
 	/* take a ref on display, so that it won't get free before the pageflip
 	 * callback occurs */
