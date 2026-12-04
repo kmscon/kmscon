@@ -74,9 +74,6 @@ struct drm3d_video {
 	EGLDisplay disp;
 	EGLConfig conf;
 	EGLContext ctx;
-
-	unsigned int sinit;
-	bool supports_rowlen;
 	GLuint tex;
 
 	struct gl_shader *blend_shader;
@@ -624,13 +621,6 @@ static int drm3d_video_init(struct video *video, int fd)
 		ret = -EFAULT;
 		goto err_ctx;
 	}
-
-	ext = (const char *)glGetString(GL_EXTENSIONS);
-	if (ext && strstr((const char *)ext, "GL_EXT_unpack_subimage"))
-		v3d->supports_rowlen = true;
-	else
-		log_warning("your GL implementation does not support GL_EXT_unpack_subimage, "
-			    "rendering may be slower than usual");
 
 	free(cfgs);
 	if (env_clear)
