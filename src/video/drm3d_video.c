@@ -143,18 +143,49 @@ static void release_rb(struct drm3d_display *d3d, struct drm3d_rb **rb)
 	*rb = NULL;
 }
 
+/*
+ * Swap the EGL surface and lock the resulting front buffer as a render
+ * buffer.
+ */
+static int acquire_rb(struct display *disp, struct drm3d_rb **out)
+{
+	struct drm3d_display *d3d = disp->data;
+	struct drm3d_video *v3d = drm_video_get_data(disp->video);
+	struct gbm_bo *bo;
+
+	if (!gbm_surface_has_free_buffers(d3d->gbm))
+		return -EBUSY;
+
+	if (!eglMakeCurrent(v3d->disp, d3d->surface, d3d->surface, v3d->ctx)) {
+		log_err("cannot activate EGL context");
+		return -EFAULT;
+	}
+	if (!eglSwapBuffers(v3d->disp, d3d->surface)) {
+		log_err("cannot swap EGL buffers");
+		return -EFAULT;
+	}
+
+	bo = gbm_surface_lock_front_buffer(d3d->gbm);
+	if (!bo) {
+		log_err("cannot lock front buffer");
+		return -EFAULT;
+	}
+	*out = bo_to_rb(disp, bo);
+	if (!*out) {
+		log_err("cannot lock front gbm buffer");
+		gbm_surface_release_buffer(d3d->gbm, bo);
+		return -EFAULT;
+	}
+	return 0;
+}
+
 static int display_allocfb(struct display *disp)
 {
-	struct video *video = disp->video;
-	struct drm3d_video *v3d;
+	struct drm3d_video *v3d = drm_video_get_data(disp->video);
 	struct drm3d_display *d3d = disp->data;
+	drmModeModeInfo *minfo = d3d->ddrm.current_mode;
 	int ret;
-	struct gbm_bo *bo;
-	drmModeModeInfo *minfo;
 
-	v3d = drm_video_get_data(video);
-
-	minfo = d3d->ddrm.current_mode;
 	disp->width = minfo->hdisplay;
 	disp->height = minfo->vdisplay;
 
@@ -189,29 +220,12 @@ static int display_allocfb(struct display *disp)
 
 	glClearColor(0, 0, 0, 0);
 	glClear(GL_COLOR_BUFFER_BIT);
-	if (!eglSwapBuffers(v3d->disp, d3d->surface)) {
-		log_err("cannot swap buffers");
-		ret = -EFAULT;
-		goto err_noctx;
-	}
 
-	bo = gbm_surface_lock_front_buffer(d3d->gbm);
-	if (!bo) {
-		log_err("cannot lock front buffer during creation");
-		ret = -EFAULT;
+	ret = acquire_rb(disp, &d3d->current);
+	if (ret)
 		goto err_noctx;
-	}
-
-	d3d->current = bo_to_rb(disp, bo);
-	if (!d3d->current) {
-		log_err("cannot lock front buffer");
-		ret = -EFAULT;
-		goto err_bo;
-	}
 	return 0;
 
-err_bo:
-	gbm_surface_release_buffer(d3d->gbm, bo);
 err_noctx:
 	eglMakeCurrent(v3d->disp, EGL_NO_SURFACE, EGL_NO_SURFACE, v3d->ctx);
 err_surface:
@@ -261,11 +275,8 @@ static void display_freefb(struct display *disp)
 
 static int display_prepare_modeset(struct display *disp, drmModeAtomicReqPtr req)
 {
-	struct gbm_bo *bo;
+	struct drm_video *vdrm = disp->video->data;
 	struct drm3d_display *d3d = disp->data;
-	struct video *video = disp->video;
-	struct drm_video *vdrm = video->data;
-	struct drm3d_video *v3d = drm_video_get_data(video);
 	struct drm3d_rb *rb;
 	int ret;
 
@@ -277,31 +288,10 @@ static int display_prepare_modeset(struct display *disp, drmModeAtomicReqPtr req
 	} else {
 		release_rb(d3d, &d3d->modeset);
 
-		if (!gbm_surface_has_free_buffers(d3d->gbm))
-			return -EBUSY;
-
-		if (!eglMakeCurrent(v3d->disp, d3d->surface, d3d->surface, v3d->ctx)) {
-			log_err("cannot activate EGL context");
-			return -EFAULT;
-		}
-
-		if (!eglSwapBuffers(v3d->disp, d3d->surface)) {
-			log_err("cannot swap EGL buffers");
-			return -EFAULT;
-		}
-		bo = gbm_surface_lock_front_buffer(d3d->gbm);
-		if (!bo) {
-			log_err("cannot lock front buffer");
-			return -EFAULT;
-		}
-
-		rb = bo_to_rb(disp, bo);
-		if (!rb) {
-			log_err("cannot lock front gbm buffer");
-			gbm_surface_release_buffer(d3d->gbm, bo);
-			return -EFAULT;
-		}
-		d3d->modeset = rb;
+		ret = acquire_rb(disp, &d3d->modeset);
+		if (ret)
+			return ret;
+		rb = d3d->modeset;
 	}
 	ret = drm_prepare_commit(vdrm->fd, &d3d->ddrm, req, rb->id, disp->width, disp->height,
 				 vdrm->cursor_hotspot);
@@ -376,36 +366,17 @@ int drm3d_display_use(struct display *disp)
 
 static int drm3d_display_swap(struct display *disp)
 {
-	int ret;
-	struct gbm_bo *bo;
-	struct drm3d_rb *rb;
 	struct drm3d_display *d3d = disp->data;
-	struct video *video = disp->video;
-	struct drm3d_video *v3d = drm_video_get_data(video);
+	struct drm3d_rb *rb;
+	int ret;
 
-	if (!gbm_surface_has_free_buffers(d3d->gbm))
-		return -EBUSY;
+	ret = acquire_rb(disp, &rb);
+	if (ret)
+		return ret;
 
-	if (!eglSwapBuffers(v3d->disp, d3d->surface)) {
-		log_err("cannot swap EGL buffers");
-		return -EFAULT;
-	}
-
-	bo = gbm_surface_lock_front_buffer(d3d->gbm);
-	if (!bo) {
-		log_err("cannot lock front buffer");
-		return -EFAULT;
-	}
-
-	rb = bo_to_rb(disp, bo);
-	if (!rb) {
-		log_err("cannot lock front gbm buffer");
-		gbm_surface_release_buffer(d3d->gbm, bo);
-		return -EFAULT;
-	}
 	ret = drm_display_swap(disp, rb->id);
 	if (ret) {
-		gbm_surface_release_buffer(d3d->gbm, bo);
+		gbm_surface_release_buffer(d3d->gbm, rb->bo);
 		return ret;
 	}
 
