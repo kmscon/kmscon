@@ -203,8 +203,9 @@
   <refsect1>
     <title>Configuration</title>
     <para>The configuration file is <filename>@CONFIG_DIR@/kmscon.toml</filename>,
-          in the TOML format. It can also contain settings for each seat, in
-          <varname>[seat.{name}]</varname> tables. See
+          in the TOML format. It can also contain settings for each VT, in
+          <varname>[vt.{number}]</varname> tables, and for each seat without
+          VTs, in <varname>[seat.{name}]</varname> tables. See
           <citerefentry><refentrytitle>kmscon.toml</refentrytitle><manvolnum>5</manvolnum></citerefentry>
           for all the settings. For example:</para>
 

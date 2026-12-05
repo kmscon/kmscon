@@ -160,9 +160,14 @@
 #foreground = "#e5e5e5"
 #background = "#000000"
 
-# Settings for a specific seat. Each [seat.<name>] table can contain any of the
-# tables above, and overrides the settings above for this seat only.
-#[seat.seat1.keyboard]
+# Settings for a specific VT or seat. Each [vt.<number>] or [seat.<name>] table
+# can contain any of the tables above, and overrides the settings above.
+# On a VT, the table of its number is used, like [vt.2] for /dev/tty2.
+#[vt.2.keyboard]
 #layout = "fr"
+#[vt.3.font]
+#size = 24
+# On a seat without VTs, like seat1, the table of its name is used. All the VTs
+# are on seat0, so [seat.<name>] doesn't apply on a VT.
 #[seat.seat1.font]
 #size = 24

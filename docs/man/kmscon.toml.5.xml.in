@@ -87,7 +87,7 @@ size = 14
 [palette]
 name = "solarized"
 
-[seat.seat1.keyboard]
+[vt.2.keyboard]
 layout = "fr"
     </programlisting>
   </refsect1>
@@ -549,21 +549,45 @@ background    = "#000000"
   </refsect1>
 
   <refsect1>
-    <title>Seat settings</title>
-    <para>Each <varname>[seat.{name}]</varname> table applies only to the seat
-          with this name, like seat0 or seat1. It can contain all the tables and
-          settings above, and they override the settings of the main tables for
-          this seat. For example, this sets a French keyboard layout and a larger
-          font on seat1 only:</para>
-    <programlisting>
-[seat.seat1]
-log-level = "debug"
+    <title>VT and seat settings</title>
+    <para>The settings of a single VT, or of a single seat, are in
+          <varname>[vt.{number}]</varname> or <varname>[seat.{name}]</varname>
+          tables. They can contain all the tables and settings above, and
+          override the settings of the main tables:</para>
 
-[seat.seat1.keyboard]
+    <variablelist>
+      <varlistentry>
+        <term><varname>[vt.{number}]</varname></term>
+        <listitem>
+          <para>When kmscon runs on a VT, the table of its VT number, from 1 to
+                63, is used. For example, <varname>[vt.2]</varname> applies to
+                /dev/tty2, which kmsconvt@tty2.service uses. The number is
+                written without leading zero: <varname>[vt.02]</varname> is
+                reported and ignored. All the VTs are on
+                seat0, so the <varname>[seat.{name}]</varname> tables don't
+                apply on a VT.</para>
+        </listitem>
+      </varlistentry>
+      <varlistentry>
+        <term><varname>[seat.{name}]</varname></term>
+        <listitem>
+          <para>When kmscon runs on a seat without VTs, like seat1, the table
+                of the seat name is used.</para>
+        </listitem>
+      </varlistentry>
+    </variablelist>
+
+    <para>For example, this sets a French keyboard layout on /dev/tty2, a
+          larger font on /dev/tty3, and debug messages on seat1:</para>
+    <programlisting>
+[vt.2.keyboard]
 layout = "fr"
 
-[seat.seat1.font]
+[vt.3.font]
 size = 24
+
+[seat.seat1]
+log-level = "debug"
     </programlisting>
   </refsect1>
 

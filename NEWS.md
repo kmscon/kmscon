@@ -16,7 +16,10 @@ to convert your configuration.
 * The per-monitor `mode` and `screen` settings are replaced by
   `[[video.output]]` tables, with `gpu`, `connector`, `mode`, `rotation` and
   `enabled` settings.
-* The seat-specific settings are in `[seat.<name>]` tables, in the same file.
+* The settings of a VT are in `[vt.<number>]` tables, like `[vt.2]` for
+  `/dev/tty2`, and the settings of a seat without VTs are in `[seat.<name>]`
+  tables, in the same file. The old `seat0.seat.conf` applied to all the
+  VTs.
 * Errors in the file are reported with their line number.
 
 The command line only keeps a few options: `--help`, `--version`,

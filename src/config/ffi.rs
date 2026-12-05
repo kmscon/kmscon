@@ -269,7 +269,10 @@ impl Conf {
                         doc.apply(&mut config, true);
                         // Report the errors of the seat tables now, once
                         for seat in doc.seats() {
-                            doc.apply_seat(&mut config.clone(), &seat, true);
+                            doc.apply_seat(&mut config.clone(), &seat, 0, true);
+                        }
+                        for vt in doc.vts() {
+                            doc.apply_seat(&mut config.clone(), "seat0", vt, true);
                         }
                         drop(doc);
                         self.file = Some((path, src));
@@ -294,10 +297,15 @@ impl Conf {
         self.build();
     }
 
-    /// Loads the configuration of @seat: the main one, with the [seat.<seat>]
-    /// tables of kmscon.toml.
-    fn load_seat(&mut self, main: &Conf, seat: &str) {
-        log::log_debug!("loading the configuration of seat {seat}");
+    /// Loads the configuration of a seat: the main one, with the [vt.<vt>]
+    /// tables of kmscon.toml when it runs on the VT number @vt, or the
+    /// [seat.<seat>] tables if @vt is 0, on a seat without VT.
+    fn load_seat(&mut self, main: &Conf, seat: &str, vt: u32) {
+        if vt > 0 {
+            log::log_debug!("loading the configuration of VT {vt} on seat {seat}");
+        } else {
+            log::log_debug!("loading the configuration of seat {seat}");
+        }
         warn_obsolete(&Path::new(&main.config_dir).join(format!("{seat}.seat.conf")));
 
         let mut config = Config { term: main.term.clone(), ..Config::default() };
@@ -306,7 +314,7 @@ impl Conf {
         {
             // The errors are already reported by load_main()
             doc.apply(&mut config, false);
-            doc.apply_seat(&mut config, seat, false);
+            doc.apply_seat(&mut config, seat, vt, false);
         }
         main.cli.apply(&mut config);
 
@@ -319,7 +327,6 @@ impl Conf {
     }
 }
 
-/// Warns that a config file of the old format is ignored
 /// Reads the configuration file. Invalid UTF-8 is replaced, so that a stray
 /// byte, in a comment for example, doesn't discard the whole file.
 fn read_config(path: &str) -> io::Result<String> {
@@ -336,6 +343,7 @@ fn read_config(path: &str) -> io::Result<String> {
     }
 }
 
+/// Warns that a config file of the old format is ignored
 fn warn_obsolete(path: &Path) {
     if path.exists() {
         log_warn!("{} is no longer read, the configuration is now in kmscon.toml, see kmscon.toml(5)", path.display());
@@ -373,20 +381,26 @@ pub unsafe extern "C" fn kmscon_conf_load_main(
     conf.into_c()
 }
 
-/// Returns the configuration of @seat: @main, with the [seat.<seat>] tables
-/// of kmscon.toml. Returns NULL if an argument is NULL.
+/// Returns the configuration of the seat @seat, running on the VT number
+/// @vt, or 0 for a seat without VT: @main, with the [vt.<vt>] tables of
+/// kmscon.toml on a VT, or the [seat.<seat>] tables otherwise. Returns NULL
+/// if an argument is NULL.
 ///
 /// # Safety
 ///
 /// @main must be NULL or returned by kmscon_conf_load_main(), and @seat NULL
 /// or a valid C string.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn kmscon_conf_load_seat(main: *const kmscon_conf, seat: *const c_char) -> *mut kmscon_conf {
+pub unsafe extern "C" fn kmscon_conf_load_seat(
+    main: *const kmscon_conf,
+    seat: *const c_char,
+    vt: c_uint,
+) -> *mut kmscon_conf {
     let (Some(main), Some(seat)) = (unsafe { Conf::from_c(main) }, unsafe { str_arg(seat) }) else {
         return ptr::null_mut();
     };
     let mut conf = Conf::new();
-    conf.load_seat(main, &seat);
+    conf.load_seat(main, &seat, vt);
     conf.into_c()
 }
 
@@ -544,7 +558,7 @@ mod tests {
         assert!(!unsafe { config_get_mode(conf, c"gpu0".as_ptr(), c"DP-1".as_ptr(), &mut w, &mut h, &mut r) });
 
         let mut seat = Conf::new();
-        seat.load_seat(&main, "seat1");
+        seat.load_seat(&main, "seat1", 0);
         let c = &seat.conf;
         assert_eq!(c.font_size, 30);
         assert_eq!(cstr(c.term).as_deref(), Some("xterm"));
@@ -553,7 +567,7 @@ mod tests {
         assert_eq!(cstr(unsafe { *c.argv }).as_deref(), Some("/bin/sh"));
 
         let mut seat0 = Conf::new();
-        seat0.load_seat(&main, "seat0");
+        seat0.load_seat(&main, "seat0", 0);
         assert_eq!(seat0.conf.font_size, 0);
         fs::remove_dir_all(dir).unwrap();
     }
@@ -577,7 +591,7 @@ mod tests {
     /// The C entry points: the struct kmscon_conf pointer is the handle
     #[test]
     fn c_api() {
-        let dir = tmpdir("c-api", Some("[font]\nsize = 12\n[seat.seat1.font]\nsize = 30\n"));
+        let dir = tmpdir("c-api", Some("[font]\nsize = 12\n[seat.seat1.font]\nsize = 30\n[vt.3.font]\nsize = 33\n"));
         let file = std::ffi::CString::new(dir.join("kmscon.toml").to_str().unwrap()).unwrap();
         let argv = [c"kmscon".as_ptr(), c"--vt=2".as_ptr()];
         unsafe {
@@ -587,12 +601,19 @@ mod tests {
             assert_eq!((*main).font_size, 12);
             assert_eq!(cstr((*main).vt).as_deref(), Some("/dev/tty2"));
 
-            assert!(kmscon_conf_load_seat(main, ptr::null()).is_null());
-            assert!(kmscon_conf_load_seat(ptr::null(), c"seat1".as_ptr()).is_null());
-            let seat = kmscon_conf_load_seat(main, c"seat1".as_ptr());
+            assert!(kmscon_conf_load_seat(main, ptr::null(), 0).is_null());
+            assert!(kmscon_conf_load_seat(ptr::null(), c"seat1".as_ptr(), 0).is_null());
+            let seat = kmscon_conf_load_seat(main, c"seat1".as_ptr(), 0);
             assert!(!seat.is_null() && seat != main);
             assert_eq!((*seat).font_size, 30);
             assert_eq!(cstr((*seat).vt).as_deref(), Some("/dev/tty2"));
+
+            let vt = kmscon_conf_load_seat(main, c"seat0".as_ptr(), 3);
+            assert_eq!((*vt).font_size, 33);
+            kmscon_conf_free(vt);
+            let vt = kmscon_conf_load_seat(main, c"seat1".as_ptr(), 4);
+            assert_eq!((*vt).font_size, 12);
+            kmscon_conf_free(vt);
 
             // The C code can change the bool and integer fields
             (*seat).drm = false;

@@ -221,7 +221,7 @@ static void test_main_and_seat(void)
 	assert(main_conf);
 	check_main(main_conf);
 
-	conf = kmscon_conf_load_seat(main_conf, "seat1");
+	conf = kmscon_conf_load_seat(main_conf, "seat1", 0);
 	assert(conf && conf != main_conf);
 	/* The seat configuration doesn't depend on the main one */
 	kmscon_conf_free(main_conf);
