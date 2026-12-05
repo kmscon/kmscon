@@ -2,10 +2,11 @@
 //
 // kmscon - Configuration, C bindings
 //
-// struct conf_ctx owns a Config, and its C view, struct kmscon_conf_t, which
-// points into the Config and into C strings owned by the conf_ctx. The C view
-// is rebuilt when a configuration is loaded, and stays valid until the next
-// load or kmscon_conf_free().
+// A Conf owns a Config, and its C view, struct kmscon_conf, which points into
+// the Config and into C strings owned by the Conf. The C view is its first
+// field, so the C code uses a pointer to it as the handle of the Conf. A Conf
+// is never modified after it is loaded, except the bool and integer fields
+// by the C code, and stays valid until kmscon_conf_free().
 
 use std::ffi::{CStr, CString, c_char, c_int, c_uint};
 use std::path::Path;
@@ -17,12 +18,11 @@ use super::{Config, Grab, TSM_COLOR_NUM};
 use crate::shl::log::{self, Severity, log_info, log_warn};
 
 const LOG_SUBSYSTEM: &str = "config";
-const EINVAL: c_int = 22;
 
-/// struct kmscon_conf_t, see config.h. The fields must be in the same order.
+/// struct kmscon_conf, see config.h. The fields must be in the same order.
 #[allow(non_camel_case_types)]
 #[repr(C)]
-pub struct kmscon_conf_t {
+pub struct kmscon_conf {
     exit: bool,
     version: bool,
     verbose: bool,
@@ -86,7 +86,7 @@ pub struct kmscon_conf_t {
     multi_monitor: *mut c_char,
     dpms_timeout: c_uint,
     soft_cursor: bool,
-    /// struct kmscon_conf_outputs, the Config of the conf_ctx
+    /// struct kmscon_conf_outputs, the Config of the Conf
     outputs: *const Config,
 
     font_engine: *mut c_char,
@@ -97,10 +97,12 @@ pub struct kmscon_conf_t {
     custom_palette: [[u8; 3]; TSM_COLOR_NUM],
 }
 
-/// struct conf_ctx
-#[allow(non_camel_case_types)]
-pub struct conf_ctx {
-    conf: kmscon_conf_t,
+/// A configuration. C only sees its first field, struct kmscon_conf: a
+/// pointer to it is a pointer to the Conf.
+#[repr(C)]
+struct Conf {
+    /// Must be first
+    conf: kmscon_conf,
     config: Config,
     /// The C strings the C view points to
     strings: Vec<CString>,
@@ -115,11 +117,11 @@ pub struct conf_ctx {
     file: Option<(String, String)>,
 }
 
-impl conf_ctx {
-    fn new() -> Box<conf_ctx> {
-        // SAFETY: kmscon_conf_t is valid zeroed: false, 0 and NULL
+impl Conf {
+    fn new() -> Box<Conf> {
+        // SAFETY: kmscon_conf is valid zeroed: false, 0 and NULL
         let conf = unsafe { std::mem::zeroed() };
-        let mut ctx = Box::new(conf_ctx {
+        let mut ctx = Box::new(Conf {
             conf,
             config: Config::default(),
             strings: Vec::new(),
@@ -131,6 +133,20 @@ impl conf_ctx {
         });
         ctx.build();
         ctx
+    }
+
+    /// Gives the configuration to C
+    fn into_c(self: Box<Self>) -> *mut kmscon_conf {
+        Box::into_raw(self).cast()
+    }
+
+    /// The Conf of @conf
+    ///
+    /// # Safety
+    ///
+    /// @conf must be NULL or returned by into_c(), and not freed
+    unsafe fn from_c<'a>(conf: *const kmscon_conf) -> Option<&'a Conf> {
+        unsafe { conf.cast::<Conf>().as_ref() }
     }
 
     fn string(&mut self, s: &str) -> *mut c_char {
@@ -155,7 +171,7 @@ impl conf_ctx {
         argv.push(ptr::null_mut());
         self.argv = argv;
 
-        let conf = kmscon_conf_t {
+        let conf = kmscon_conf {
             exit: self.conf.exit,
             version: self.conf.version,
             verbose: c.log_level >= Severity::Info,
@@ -280,7 +296,7 @@ impl conf_ctx {
 
     /// Loads the configuration of @seat: the main one, with the [seat.<seat>]
     /// tables of kmscon.toml.
-    fn load_seat(&mut self, main: &conf_ctx, seat: &str) {
+    fn load_seat(&mut self, main: &Conf, seat: &str) {
         log::log_debug!("loading the configuration of seat {seat}");
         warn_obsolete(&Path::new(&main.config_dir).join(format!("{seat}.seat.conf")));
 
@@ -333,80 +349,56 @@ unsafe fn str_arg<'a>(s: *const c_char) -> Option<std::borrow::Cow<'a, str>> {
     (!s.is_null()).then(|| unsafe { CStr::from_ptr(s) }.to_string_lossy())
 }
 
+/// Parses the command line, and reads the configuration file. Returns the
+/// main configuration, or NULL if an argument is NULL.
+///
 /// # Safety
 ///
-/// @out must be valid for writes
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn kmscon_conf_new(out: *mut *mut conf_ctx) -> c_int {
-    if out.is_null() {
-        return -EINVAL;
-    }
-    unsafe { *out = Box::into_raw(conf_ctx::new()) };
-    0
-}
-
-/// # Safety
-///
-/// @ctx must be NULL or returned by kmscon_conf_new(), and not already freed
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn kmscon_conf_free(ctx: *mut conf_ctx) {
-    if !ctx.is_null() {
-        drop(unsafe { Box::from_raw(ctx) });
-    }
-}
-
-/// # Safety
-///
-/// @ctx must be NULL or a valid configuration
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn conf_ctx_get_mem(ctx: *mut conf_ctx) -> *mut kmscon_conf_t {
-    unsafe { ctx.as_mut() }.map_or(ptr::null_mut(), |ctx| &mut ctx.conf)
-}
-
-/// # Safety
-///
-/// @ctx must be a valid configuration, @argv must have @argc valid C strings,
-/// and @config_file and @term must be valid C strings.
+/// @argv must have @argc valid C strings, and @config_file and @term must be
+/// valid C strings.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn kmscon_conf_load_main(
-    ctx: *mut conf_ctx,
     argc: c_int,
     argv: *const *const c_char,
     config_file: *const c_char,
     term: *const c_char,
-) -> c_int {
-    let Some(ctx) = (unsafe { ctx.as_mut() }) else {
-        return -EINVAL;
-    };
+) -> *mut kmscon_conf {
     let (Some(config_file), Some(term)) = (unsafe { str_arg(config_file) }, unsafe { str_arg(term) }) else {
-        return -EINVAL;
+        return ptr::null_mut();
     };
     let argv = if argv.is_null() { &[][..] } else { unsafe { slice::from_raw_parts(argv, argc.max(0) as usize) } };
     let args: Vec<String> = argv.iter().map(|&arg| unsafe { str_arg(arg) }.unwrap_or_default().into_owned()).collect();
-    ctx.load_main(&args, &config_file, &term);
-    0
+    let mut conf = Conf::new();
+    conf.load_main(&args, &config_file, &term);
+    conf.into_c()
+}
+
+/// Returns the configuration of @seat: @main, with the [seat.<seat>] tables
+/// of kmscon.toml. Returns NULL if an argument is NULL.
+///
+/// # Safety
+///
+/// @main must be NULL or returned by kmscon_conf_load_main(), and @seat NULL
+/// or a valid C string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kmscon_conf_load_seat(main: *const kmscon_conf, seat: *const c_char) -> *mut kmscon_conf {
+    let (Some(main), Some(seat)) = (unsafe { Conf::from_c(main) }, unsafe { str_arg(seat) }) else {
+        return ptr::null_mut();
+    };
+    let mut conf = Conf::new();
+    conf.load_seat(main, &seat);
+    conf.into_c()
 }
 
 /// # Safety
 ///
-/// @ctx and @main must be valid and distinct configurations, and @seat a
-/// valid C string.
+/// @conf must be NULL or returned by kmscon_conf_load_main() or
+/// kmscon_conf_load_seat(), and not already freed
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn kmscon_conf_load_seat(
-    ctx: *mut conf_ctx,
-    main: *const conf_ctx,
-    seat: *const c_char,
-) -> c_int {
-    if ptr::eq(ctx, main) {
-        return -EINVAL;
+pub unsafe extern "C" fn kmscon_conf_free(conf: *mut kmscon_conf) {
+    if !conf.is_null() {
+        drop(unsafe { Box::from_raw(conf.cast::<Conf>()) });
     }
-    let (Some(ctx), Some(main), Some(seat)) =
-        (unsafe { ctx.as_mut() }, unsafe { main.as_ref() }, unsafe { str_arg(seat) })
-    else {
-        return -EINVAL;
-    };
-    ctx.load_seat(main, &seat);
-    0
 }
 
 /// # Safety
@@ -436,7 +428,7 @@ pub unsafe extern "C" fn conf_grab_matches(
 /// and the other pointers valid for writes.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn config_get_mode(
-    conf: *mut kmscon_conf_t,
+    conf: *mut kmscon_conf,
     gpu: *const c_char,
     connector: *const c_char,
     width: *mut c_uint,
@@ -467,7 +459,7 @@ pub unsafe extern "C" fn config_get_mode(
 /// and the other pointers valid for writes.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn config_get_screen(
-    conf: *mut kmscon_conf_t,
+    conf: *mut kmscon_conf,
     gpu: *const c_char,
     connector: *const c_char,
     orientation: *mut c_uint,
@@ -491,8 +483,8 @@ mod tests {
         unsafe { str_arg(p) }.map(|s| s.into_owned())
     }
 
-    fn load(dir: &Path, args: &[&str]) -> Box<conf_ctx> {
-        let mut ctx = conf_ctx::new();
+    fn load(dir: &Path, args: &[&str]) -> Box<Conf> {
+        let mut ctx = Conf::new();
         let mut args: Vec<String> = args.iter().map(|s| s.to_string()).collect();
         args.insert(0, "kmscon".into());
         ctx.load_main(&args, dir.join("kmscon.toml").to_str().unwrap(), "kmscon");
@@ -551,7 +543,7 @@ mod tests {
         assert_eq!((w, h, r), (800, 600, 75));
         assert!(!unsafe { config_get_mode(conf, c"gpu0".as_ptr(), c"DP-1".as_ptr(), &mut w, &mut h, &mut r) });
 
-        let mut seat = conf_ctx::new();
+        let mut seat = Conf::new();
         seat.load_seat(&main, "seat1");
         let c = &seat.conf;
         assert_eq!(c.font_size, 30);
@@ -560,7 +552,7 @@ mod tests {
         assert!(!c.issue);
         assert_eq!(cstr(unsafe { *c.argv }).as_deref(), Some("/bin/sh"));
 
-        let mut seat0 = conf_ctx::new();
+        let mut seat0 = Conf::new();
         seat0.load_seat(&main, "seat0");
         assert_eq!(seat0.conf.font_size, 0);
         fs::remove_dir_all(dir).unwrap();
@@ -579,6 +571,36 @@ mod tests {
         let ctx = load(&dir, &["-c", dir.join("missing.toml").to_str().unwrap()]);
         assert_eq!(ctx.conf.font_size, 0);
         assert!(ctx.file.is_none());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// The C entry points: the struct kmscon_conf pointer is the handle
+    #[test]
+    fn c_api() {
+        let dir = tmpdir("c-api", Some("[font]\nsize = 12\n[seat.seat1.font]\nsize = 30\n"));
+        let file = std::ffi::CString::new(dir.join("kmscon.toml").to_str().unwrap()).unwrap();
+        let argv = [c"kmscon".as_ptr(), c"--vt=2".as_ptr()];
+        unsafe {
+            assert!(kmscon_conf_load_main(2, argv.as_ptr(), ptr::null(), c"kmscon".as_ptr()).is_null());
+            let main = kmscon_conf_load_main(2, argv.as_ptr(), file.as_ptr(), c"kmscon".as_ptr());
+            assert!(!main.is_null());
+            assert_eq!((*main).font_size, 12);
+            assert_eq!(cstr((*main).vt).as_deref(), Some("/dev/tty2"));
+
+            assert!(kmscon_conf_load_seat(main, ptr::null()).is_null());
+            assert!(kmscon_conf_load_seat(ptr::null(), c"seat1".as_ptr()).is_null());
+            let seat = kmscon_conf_load_seat(main, c"seat1".as_ptr());
+            assert!(!seat.is_null() && seat != main);
+            assert_eq!((*seat).font_size, 30);
+            assert_eq!(cstr((*seat).vt).as_deref(), Some("/dev/tty2"));
+
+            // The C code can change the bool and integer fields
+            (*seat).drm = false;
+            kmscon_conf_free(main);
+            assert!(!(*seat).drm && (*seat).font_size == 30);
+            kmscon_conf_free(seat);
+            kmscon_conf_free(ptr::null_mut());
+        }
         fs::remove_dir_all(dir).unwrap();
     }
 

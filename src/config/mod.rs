@@ -9,7 +9,7 @@
 //  - the main tables of kmscon.toml (file.rs),
 //  - the defaults (Config::default()).
 //
-// The C code reads it as struct kmscon_conf_t (ffi.rs).
+// The C code reads it as struct kmscon_conf (ffi.rs).
 
 mod cli;
 mod ffi;

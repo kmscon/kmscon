@@ -87,8 +87,7 @@ struct kmscon_terminal {
 	bool opened;
 	bool awake;
 
-	struct conf_ctx *conf_ctx;
-	struct kmscon_conf_t *conf;
+	struct kmscon_conf *conf;
 	struct kmscon_session *session;
 
 	struct dlist screens;
@@ -1414,7 +1413,7 @@ static const struct tsm_callbacks tsm_cbs = {
 };
 
 struct kmscon_terminal *terminal_new(struct kmscon_session *session, unsigned int vtnr,
-				     struct conf_ctx *conf_ctx, struct ev_eloop *eloop,
+				     struct kmscon_conf *conf, struct ev_eloop *eloop,
 				     struct input *input, const char *seat_name,
 				     struct kmscon_dbus *dbus)
 {
@@ -1436,8 +1435,7 @@ struct kmscon_terminal *terminal_new(struct kmscon_session *session, unsigned in
 	term->dbus = dbus;
 	dlist_init(&term->screens);
 
-	term->conf_ctx = conf_ctx;
-	term->conf = conf_ctx_get_mem(term->conf_ctx);
+	term->conf = conf;
 
 	ret = tsm_vte_new(&term->vte, &tsm_cbs, term);
 	if (ret)

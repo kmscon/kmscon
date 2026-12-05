@@ -44,13 +44,10 @@
 #define LOG_SUBSYSTEM "kmscon"
 
 struct kmscon_app {
-	struct conf_ctx *conf_ctx;
-	struct kmscon_conf_t *conf;
+	struct kmscon_conf *conf;
 
 	struct ev_eloop *eloop;
 
-	struct conf_ctx *seat_ctx;
-	struct kmscon_conf_t *seat_conf;
 	struct kmscon_seat *seat;
 	struct kmscon_dbus *dbus;
 };
@@ -59,13 +56,11 @@ static int setup_seat(struct kmscon_app *app)
 {
 	int ret;
 
-	ret = kmscon_seat_new(&app->seat, app->conf_ctx, app->conf, app->eloop, app->dbus);
+	ret = kmscon_seat_new(&app->seat, app->conf, app->eloop, app->dbus);
 	if (ret) {
 		log_error("cannot create seat object: %d", ret);
 		return ret;
 	}
-	app->seat_ctx = kmscon_seat_get_conf(app->seat);
-	app->seat_conf = conf_ctx_get_mem(app->seat_ctx);
 
 	return kmscon_seat_startup(app->seat);
 }
@@ -201,26 +196,21 @@ static void print_version(bool verbose)
 int main(int argc, char **argv)
 {
 	int ret;
-	struct conf_ctx *conf_ctx;
-	struct kmscon_conf_t *conf;
+	struct kmscon_conf *conf;
 	struct kmscon_app app = {0};
 
-	ret = kmscon_conf_new(&conf_ctx);
-	if (ret) {
-		log_error("cannot create configuration: %d", ret);
+	conf = kmscon_conf_load_main(argc, argv, BUILD_CONFIG_DIR "/kmscon.toml",
+				     BUILD_DEFAULT_TERM);
+	if (!conf) {
+		log_error("cannot load configuration");
+		ret = -EINVAL;
 		goto err_out;
 	}
-	conf = conf_ctx_get_mem(conf_ctx);
-
-	ret = kmscon_conf_load_main(conf_ctx, argc, argv, BUILD_CONFIG_DIR "/kmscon.toml",
-				    BUILD_DEFAULT_TERM);
-	if (ret)
-		log_error("cannot load configuration: %d", ret);
 
 	if (conf->exit) {
 		if (conf->version)
 			print_version(conf->verbose);
-		kmscon_conf_free(conf_ctx);
+		kmscon_conf_free(conf);
 		return 0;
 	}
 	log_print_init("kmscon");
@@ -231,7 +221,6 @@ int main(int argc, char **argv)
 	video_register_drm2d();
 	video_register_fbdev();
 
-	app.conf_ctx = conf_ctx;
 	app.conf = conf;
 
 	ret = setup_app(&app);
@@ -258,7 +247,7 @@ err_unload:
 	render_unregister(&render_bbulk_ops);
 	kmscon_font_unregister(kmscon_font_8x16_ops.name);
 	kmscon_unload_modules();
-	kmscon_conf_free(conf_ctx);
+	kmscon_conf_free(conf);
 err_out:
 	if (ret)
 		log_err("cannot initialize kmscon, errno %d: %s", ret, strerror(-ret));
