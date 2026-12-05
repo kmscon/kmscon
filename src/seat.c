@@ -82,8 +82,7 @@ struct kmscon_video {
 struct kmscon_seat {
 	struct ev_eloop *eloop;
 	struct kmscon_dbus *dbus;
-	struct conf_ctx *conf_ctx;
-	struct kmscon_conf_t *conf;
+	struct kmscon_conf *conf;
 
 	struct uterm_monitor *mon;
 
@@ -697,14 +696,14 @@ static struct uterm_monitor_cb seat_monitor_cb = {
 	.hotplug_dev = seat_monitor_hotplug_dev,
 };
 
-int kmscon_seat_new(struct kmscon_seat **out, struct conf_ctx *main_conf,
-		    struct kmscon_conf_t *conf, struct ev_eloop *eloop, struct kmscon_dbus *dbus)
+int kmscon_seat_new(struct kmscon_seat **out, const struct kmscon_conf *main_conf,
+		    struct ev_eloop *eloop, struct kmscon_dbus *dbus)
 {
 	struct kmscon_seat *seat;
 	const char *seatname;
 	int ret;
 
-	if (!out || !eloop)
+	if (!out || !main_conf || !eloop)
 		return -EINVAL;
 
 	seat = calloc(1, sizeof(*seat));
@@ -720,8 +719,8 @@ int kmscon_seat_new(struct kmscon_seat **out, struct conf_ctx *main_conf,
 	if (ret)
 		goto err_free;
 
-	seat->vt = uterm_vt_allocate(seat->eloop, conf->libseat, seat->input, conf->vt, &seat_vt_cb,
-				     seat, conf->fbcon_compat);
+	seat->vt = uterm_vt_allocate(seat->eloop, main_conf->libseat, seat->input, main_conf->vt,
+				     &seat_vt_cb, seat, main_conf->fbcon_compat);
 	if (!seat->vt) {
 		ret = -ENOMEM;
 		goto err_input;
@@ -738,17 +737,11 @@ int kmscon_seat_new(struct kmscon_seat **out, struct conf_ctx *main_conf,
 		goto err_vt;
 	}
 
-	ret = kmscon_conf_new(&seat->conf_ctx);
-	if (ret) {
-		log_error("cannot create seat configuration object: %d", ret);
+	seat->conf = kmscon_conf_load_seat(main_conf, seat->name);
+	if (!seat->conf) {
+		log_error("cannot load the configuration of seat %s", seat->name);
+		ret = -ENOMEM;
 		goto err_name;
-	}
-	seat->conf = conf_ctx_get_mem(seat->conf_ctx);
-
-	ret = kmscon_conf_load_seat(seat->conf_ctx, main_conf, seat->name);
-	if (ret) {
-		log_error("cannot parse seat configuration on seat %s: %d", seat->name, ret);
-		goto err_conf;
 	}
 
 #if !defined(BUILD_ENABLE_VIDEO_DRM2D) && !defined(BUILD_ENABLE_VIDEO_DRM3D)
@@ -820,7 +813,7 @@ int kmscon_seat_new(struct kmscon_seat **out, struct conf_ctx *main_conf,
 err_mon:
 	uterm_monitor_unref(seat->mon);
 err_conf:
-	kmscon_conf_free(seat->conf_ctx);
+	kmscon_conf_free(seat->conf);
 err_name:
 	free(seat->name);
 err_vt:
@@ -870,7 +863,7 @@ void kmscon_seat_free(struct kmscon_seat *seat)
 	input_unregister_key_cb(seat->input, seat_input_event, seat);
 	input_unregister_pointer_cb(seat->input, seat_pointer_event, seat);
 	input_unref(seat->input);
-	kmscon_conf_free(seat->conf_ctx);
+	kmscon_conf_free(seat->conf);
 	free(seat->name);
 	ev_eloop_rm_timer(seat->dpms_timer);
 	ev_eloop_unref(seat->eloop);
@@ -1101,14 +1094,6 @@ void kmscon_seat_lock_session(struct kmscon_seat *seat, pid_t leader, bool lock)
 	}
 }
 
-struct conf_ctx *kmscon_seat_get_conf(struct kmscon_seat *seat)
-{
-	if (!seat)
-		return NULL;
-
-	return seat->conf_ctx;
-}
-
 static struct kmscon_session *kmscon_seat_new_session(struct kmscon_seat *seat)
 {
 	struct kmscon_session *sess;
@@ -1133,7 +1118,7 @@ static struct kmscon_session *kmscon_seat_new_session(struct kmscon_seat *seat)
 
 	sess->seat = seat;
 	sess->foreground = true;
-	sess->term = terminal_new(sess, uterm_vt_get_num(seat->vt), seat->conf_ctx, seat->eloop,
+	sess->term = terminal_new(sess, uterm_vt_get_num(seat->vt), seat->conf, seat->eloop,
 				  seat->input, seat->name, seat->dbus);
 	if (!sess->term) {
 		log_error("cannot create terminal for new session on seat %s", seat->name);

@@ -2,7 +2,7 @@
  * Test of the configuration, through its C API.
  *
  * The configuration is implemented in Rust, and the C code reads struct
- * kmscon_conf_t directly. This test sets every field to a value that isn't
+ * kmscon_conf directly. This test sets every field to a value that isn't
  * its default, and reads them all from C, to check that the C and Rust
  * layouts of the struct match.
  */
@@ -126,7 +126,7 @@ static void check_grab(const struct conf_grab *grab, unsigned int mods, uint32_t
 	assert(!conf_grab_matches(grab, mods | SHL_SHIFT_MASK, 1, &sym));
 }
 
-static void check_main(struct kmscon_conf_t *conf)
+static void check_main(struct kmscon_conf *conf)
 {
 	unsigned int width, height, rate;
 	enum Orientation orientation;
@@ -215,35 +215,32 @@ static void check_main(struct kmscon_conf_t *conf)
 static void test_main_and_seat(void)
 {
 	char *argv[] = {"kmscon", "-c", path, "--vt=5", "--no-switchvt", "--oneshot", NULL};
-	struct conf_ctx *main_ctx, *seat_ctx;
-	struct kmscon_conf_t *conf;
+	struct kmscon_conf *main_conf, *conf;
 
-	assert(!kmscon_conf_new(&main_ctx));
-	assert(!kmscon_conf_load_main(main_ctx, 6, argv, "/nonexistent", "kmscon"));
-	check_main(conf_ctx_get_mem(main_ctx));
+	main_conf = kmscon_conf_load_main(6, argv, "/nonexistent", "kmscon");
+	assert(main_conf);
+	check_main(main_conf);
 
-	assert(!kmscon_conf_new(&seat_ctx));
-	assert(!kmscon_conf_load_seat(seat_ctx, main_ctx, "seat1"));
-	conf = conf_ctx_get_mem(seat_ctx);
+	conf = kmscon_conf_load_seat(main_conf, "seat1");
+	assert(conf && conf != main_conf);
+	/* The seat configuration doesn't depend on the main one */
+	kmscon_conf_free(main_conf);
 	assert(conf->font_size == 42);
 	assert(!strcmp(conf->vt, "/dev/tty5"));
 	assert(!strcmp(conf->xkb_layout, "fr"));
-	kmscon_conf_free(seat_ctx);
-
-	kmscon_conf_free(main_ctx);
+	kmscon_conf_free(conf);
 }
 
 static void test_defaults(void)
 {
 	char *argv[] = {"kmscon", NULL};
-	struct conf_ctx *ctx;
-	struct kmscon_conf_t *conf;
+	struct kmscon_conf *conf;
 	unsigned int width, height, rate;
 	uint32_t sym = XKB_KEY_l;
 
-	assert(!kmscon_conf_new(&ctx));
-	assert(!kmscon_conf_load_main(ctx, 1, argv, "/nonexistent", "kmscon"));
-	conf = conf_ctx_get_mem(ctx);
+	assert(!kmscon_conf_load_main(1, argv, NULL, "kmscon"));
+	conf = kmscon_conf_load_main(1, argv, "/nonexistent", "kmscon");
+	assert(conf);
 	assert(!conf->vt && conf->switchvt && !conf->oneshot);
 	assert(!strcmp(conf->term, "kmscon"));
 	assert(!strcmp(conf->argv[0], "/bin/login") && !strcmp(conf->argv[1], "-p") &&
@@ -257,7 +254,8 @@ static void test_defaults(void)
 	assert(conf_grab_matches(conf->grab_lock, SHL_LOGO_MASK, 1, &sym));
 	assert(!conf_grab_matches(conf->grab_reboot, SHL_LOGO_MASK, 1, &sym));
 	assert(!config_get_mode(conf, "gpu", "HDMI-A-1", &width, &height, &rate));
-	kmscon_conf_free(ctx);
+	kmscon_conf_free(conf);
+	kmscon_conf_free(NULL);
 }
 
 int main(void)

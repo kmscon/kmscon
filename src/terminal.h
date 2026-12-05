@@ -36,16 +36,16 @@
 #include <stdbool.h>
 #include <sys/types.h>
 
-struct conf_ctx;
 struct display;
 struct ev_eloop;
+struct kmscon_conf;
 struct kmscon_dbus;
 struct kmscon_terminal;
 struct kmscon_session;
 struct input;
 
 struct kmscon_terminal *terminal_new(struct kmscon_session *session, unsigned int vtnr,
-				     struct conf_ctx *conf_ctx, struct ev_eloop *eloop,
+				     struct kmscon_conf *conf, struct ev_eloop *eloop,
 				     struct input *input, const char *seat_name,
 				     struct kmscon_dbus *dbus);
 void terminal_destroy(struct kmscon_terminal *term);

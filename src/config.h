@@ -26,7 +26,7 @@
 /*
  * The kmscon configuration, from the command line and kmscon.toml.
  *
- * Implemented in Rust, in src/config/. The layout of struct kmscon_conf_t
+ * Implemented in Rust, in src/config/. The layout of struct kmscon_conf
  * must match the one in src/config/ffi.rs. The configuration owns all the
  * memory it points to: don't free or change it, except the bool and integer
  * fields.
@@ -51,10 +51,7 @@ enum kmscon_conf_gpu_selection {
 struct conf_grab;
 /* the [[video.output]] settings, see config_get_mode() and config_get_screen() */
 struct kmscon_conf_outputs;
-/* a configuration, with what's needed to load the seat configurations */
-struct conf_ctx;
-
-struct kmscon_conf_t {
+struct kmscon_conf {
 	/* --help or --version: exit after parsing the command line */
 	bool exit;
 	/* --version: print the version */
@@ -152,18 +149,22 @@ struct kmscon_conf_t {
 	uint8_t custom_palette[TSM_COLOR_NUM][3];
 };
 
-int kmscon_conf_new(struct conf_ctx **out);
-void kmscon_conf_free(struct conf_ctx *ctx);
-struct kmscon_conf_t *conf_ctx_get_mem(struct conf_ctx *ctx);
-
 /*
  * Parses the command line, and reads the configuration file, given by --config
- * or @config_file by default. @term is the default TERM.
+ * or @config_file by default. @term is the default TERM. Returns the main
+ * configuration, or NULL if an argument is NULL. The errors in the file are
+ * logged and ignored. conf->exit is set for --help and --version.
  */
-int kmscon_conf_load_main(struct conf_ctx *ctx, int argc, char **argv, const char *config_file,
-			  const char *term);
-/* Loads the configuration of @seat, from the [seat.<seat>] tables */
-int kmscon_conf_load_seat(struct conf_ctx *ctx, const struct conf_ctx *main, const char *seat);
+struct kmscon_conf *kmscon_conf_load_main(int argc, char **argv, const char *config_file,
+					  const char *term);
+/*
+ * Returns the configuration of @seat: @main, with the [seat.<seat>] tables.
+ * Returns NULL if an argument is NULL. It doesn't depend on @main after it
+ * returns.
+ */
+struct kmscon_conf *kmscon_conf_load_seat(const struct kmscon_conf *main, const char *seat);
+/* Frees a configuration. @conf can be NULL. */
+void kmscon_conf_free(struct kmscon_conf *conf);
 
 /*
  * Returns true if the key press matches one of the shortcuts of @grab. @grab
@@ -172,9 +173,9 @@ int kmscon_conf_load_seat(struct conf_ctx *ctx, const struct conf_ctx *main, con
 bool conf_grab_matches(const struct conf_grab *grab, unsigned int ev_mods, unsigned int ev_num_syms,
 		       const uint32_t *ev_syms);
 
-bool config_get_mode(struct kmscon_conf_t *conf, const char *gpu, const char *connector,
+bool config_get_mode(struct kmscon_conf *conf, const char *gpu, const char *connector,
 		     unsigned int *width, unsigned int *height, unsigned int *rate);
-void config_get_screen(struct kmscon_conf_t *conf, const char *gpu, const char *connector,
+void config_get_screen(struct kmscon_conf *conf, const char *gpu, const char *connector,
 		       enum Orientation *orientation, bool *enabled);
 
 #endif /* KMSCON_CONFIG_H */
