@@ -158,11 +158,13 @@ struct kmscon_conf {
 struct kmscon_conf *kmscon_conf_load_main(int argc, char **argv, const char *config_file,
 					  const char *term);
 /*
- * Returns the configuration of @seat: @main, with the [seat.<seat>] tables.
- * Returns NULL if an argument is NULL. It doesn't depend on @main after it
- * returns.
+ * Returns the configuration of the seat @seat, running on the VT number @vt,
+ * or 0 for a seat without VT: @main, with the [vt.<vt>] tables on a VT, or
+ * the [seat.<seat>] tables otherwise. Returns NULL if an argument is NULL. It
+ * doesn't depend on @main after it returns.
  */
-struct kmscon_conf *kmscon_conf_load_seat(const struct kmscon_conf *main, const char *seat);
+struct kmscon_conf *kmscon_conf_load_seat(const struct kmscon_conf *main, const char *seat,
+					  unsigned int vt);
 /* Frees a configuration. @conf can be NULL. */
 void kmscon_conf_free(struct kmscon_conf *conf);
 

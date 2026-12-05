@@ -17,6 +17,16 @@ use crate::tsm::Palette;
 
 const LOG_SUBSYSTEM: &str = "config";
 
+/// The highest VT number, MAX_NR_CONSOLES in the kernel
+const MAX_VT: u32 = 63;
+
+/// The VT number of the key of a [vt.<N>] table, if it's valid. The number is
+/// written without leading zero or sign, so a VT has a single key.
+fn vt_number(key: &str) -> Option<u32> {
+    let vt = key.parse().ok().filter(|n| (1..=MAX_VT).contains(n))?;
+    (vt.to_string() == key).then_some(vt)
+}
+
 /// A parsed kmscon.toml
 pub struct Document<'a> {
     name: &'a str,
@@ -59,13 +69,32 @@ impl<'a> Document<'a> {
         reader.flush();
     }
 
-    /// Applies the [seat.<seat>] tables to @config. Logs the errors if
-    /// @verbose.
-    pub fn apply_seat(&self, config: &mut Config, seat: &str, verbose: bool) {
+    /// The numbers of the valid [vt.<N>] tables
+    pub fn vts(&self) -> Vec<u32> {
+        self.root()
+            .get("vt")
+            .and_then(Value::as_table)
+            .map(|vts| {
+                let mut vts: Vec<_> = vts.keys().filter_map(|k| vt_number(&k.name)).collect();
+                vts.sort();
+                vts
+            })
+            .unwrap_or_default()
+    }
+
+    /// Applies the tables of a seat to @config: [vt.<vt>] when it runs on
+    /// the VT number @vt, or [seat.<seat>] if @vt is 0, on a seat without
+    /// VT. Logs the errors if @verbose.
+    pub fn apply_seat(&self, config: &mut Config, seat: &str, vt: u32, verbose: bool) {
         let reader = Reader::new(self, verbose);
-        if let Some(table) = self.root().get("seat").and_then(Value::as_table).and_then(|s| s.get(seat))
-            && let Some(table) = reader.table(table, &format!("seat.{seat}"))
-        {
+        let (table, name) = if vt > 0 {
+            let vts = self.root().get("vt").and_then(Value::as_table);
+            (vts.and_then(|vts| vts.get(vt.to_string().as_str())), format!("vt.{vt}"))
+        } else {
+            let seats = self.root().get("seat").and_then(Value::as_table);
+            (seats.and_then(|s| s.get(seat)), format!("seat.{seat}"))
+        };
+        if let Some(table) = table.and_then(|table| reader.table(table, &name)) {
             reader.apply(config, table, false);
         }
         reader.flush();
@@ -373,6 +402,15 @@ impl<'a, 'b> Reader<'a, 'b> {
                     // Checked by Document::apply_seat()
                     let _ = self.table(value, "seat");
                 }
+                "vt" if main => {
+                    // Checked by Document::apply_seat(), except the numbers
+                    for (key, _) in self.table(value, "vt").into_iter().flatten() {
+                        if vt_number(&key.name).is_none() {
+                            let msg = format!("invalid VT number '{}' in [vt], expected 1 to {MAX_VT}", key.name);
+                            self.warn_at(key.span.start, &msg);
+                        }
+                    }
+                }
                 _ if value.as_table().is_some() => self.warn_at(key.span.start, &format!("unknown table [{name}]")),
                 _ => self.warn_at(key.span.start, &format!("unknown option '{name}'")),
             }
@@ -671,7 +709,7 @@ libseat = true
         doc.apply(&mut c, false);
         assert_eq!((c.font_size, c.xkb_variant.as_deref()), (12, None));
 
-        doc.apply_seat(&mut c, "seat1", false);
+        doc.apply_seat(&mut c, "seat1", 0, false);
         assert_eq!(c.font_size, 24);
         assert_eq!(c.font_name, "main");
         assert_eq!(c.xkb_layout.as_deref(), Some("us"));
@@ -679,8 +717,61 @@ libseat = true
         assert!(!c.libseat);
 
         let mut c = Config::default();
-        doc.apply_seat(&mut c, "seat0", false);
+        doc.apply_seat(&mut c, "seat0", 0, false);
         assert_eq!(c, Config::default());
+    }
+
+    #[test]
+    fn vts() {
+        let src = r#"
+[font]
+size = 12
+[vt.2.font]
+size = 24
+[vt.3.keyboard]
+layout = "fr"
+[vt.10]
+[vt.0]
+[vt.64]
+[vt.tty4]
+[vt.02.font]
+size = 36
+[vt."+5"]
+[seat.seat0.font]
+size = 30
+"#;
+        let doc = Document::parse("test.toml", src).unwrap();
+        assert_eq!(doc.vts(), [2, 3, 10]);
+
+        let seat = |seat: &str, vt: u32| {
+            let mut c = Config::default();
+            doc.apply(&mut c, false);
+            doc.apply_seat(&mut c, seat, vt, false);
+            c
+        };
+        // [vt.02] is not VT 2
+        assert_eq!(seat("seat0", 2).font_size, 24);
+        assert_eq!(seat("seat0", 3).xkb_layout.as_deref(), Some("fr"));
+        // On a VT, only the [vt.<N>] table applies
+        assert_eq!(seat("seat0", 4).font_size, 12);
+        // Without VT, [seat.<name>]
+        assert_eq!(seat("seat0", 0).font_size, 30);
+
+        let reader = Reader::new(&doc, false);
+        reader.apply(&mut Config::default(), doc.root(), true);
+        let mut errors = reader.errors.take();
+        errors.sort();
+        let errors: Vec<_> = errors.into_iter().map(|(_, msg)| msg).collect();
+        assert_eq!(
+            errors,
+            [
+                "invalid VT number '0' in [vt], expected 1 to 63",
+                "invalid VT number '64' in [vt], expected 1 to 63",
+                "invalid VT number 'tty4' in [vt], expected 1 to 63",
+                "invalid VT number '02' in [vt], expected 1 to 63",
+                "invalid VT number '+5' in [vt], expected 1 to 63",
+            ]
+        );
     }
 
     #[test]
@@ -704,7 +795,8 @@ libseat = true
             .flat_map(|l| [l, "\n"])
             .collect();
         let seat = example.replace("\n[", "\n[seat.seat1.").replace("[seat.seat1.[", "[[seat.seat1.");
-        let bases = [example.clone(), format!("{example}{seat}"), String::new()];
+        let vt = example.replace("\n[", "\n[vt.2.").replace("[vt.2.[", "[[vt.2.");
+        let bases = [example.clone(), format!("{example}{seat}"), format!("{example}{vt}"), String::new()];
         let tokens = [
             "[",
             "]",
@@ -724,6 +816,8 @@ libseat = true
             "\\u0000",
             "seat.",
             "seat",
+            "vt.",
+            "vt.2.",
             "-",
             "+",
             "0x",
@@ -797,7 +891,10 @@ libseat = true
                 let mut config = Config::default();
                 doc.apply(&mut config, false);
                 for seat in doc.seats() {
-                    doc.apply_seat(&mut config.clone(), &seat, false);
+                    doc.apply_seat(&mut config.clone(), &seat, 0, false);
+                }
+                for vt in doc.vts() {
+                    doc.apply_seat(&mut config.clone(), "seat0", vt, false);
                 }
                 let _ = (config.mode("gpu", "HDMI-A-1"), config.screen("gpu", "DP-1"));
             }

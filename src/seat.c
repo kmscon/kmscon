@@ -737,7 +737,7 @@ int kmscon_seat_new(struct kmscon_seat **out, const struct kmscon_conf *main_con
 		goto err_vt;
 	}
 
-	seat->conf = kmscon_conf_load_seat(main_conf, seat->name);
+	seat->conf = kmscon_conf_load_seat(main_conf, seat->name, uterm_vt_get_num(seat->vt));
 	if (!seat->conf) {
 		log_error("cannot load the configuration of seat %s", seat->name);
 		ret = -ENOMEM;
