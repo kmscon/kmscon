@@ -355,7 +355,7 @@ static const struct tsm_callbacks locker_cbs = {
 	.mouse_mode = NULL,
 };
 
-struct locker *locker_new(struct ev_eloop *eloop, struct kmscon_conf_t *conf, const char *user,
+struct locker *locker_new(struct ev_eloop *eloop, struct kmscon_conf *conf, const char *user,
 			  const char *tty, unsigned int cols, unsigned int rows, locker_cb cb,
 			  void *data)
 {

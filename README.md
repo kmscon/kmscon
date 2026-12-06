@@ -109,30 +109,34 @@ kmscon [options]
 ### Locale
 
 Kmscon queries and setups system locale settings before starting if built with dbus enabled.
-Otherwise, you can change locale settings via `--xkb-{model,layout,variant,options}` command line options.
-See `man kmscon` for more information.
+Otherwise, you can set the keyboard layout in the `[keyboard]` table of `kmscon.toml`.
+See `man kmscon.toml` for more information.
 
 ### Config file
 
-The default configuration file is `/etc/kmscon/kmscon.conf`. Any command line option can be put in the config file in
-its long form without the leading `--` (double dash). See `man kmscon` for more information or look at [kmscon.conf](scripts/etc/kmscon.conf.example)
+The configuration file is `/etc/kmscon/kmscon.toml`, in the [TOML](https://toml.io) format. The command line only has
+a few options, used by the systemd units, see `kmscon --help`. See `man kmscon.toml` for more information, or look at
+[kmscon.toml.example](scripts/etc/kmscon.toml.example), which lists all the settings with their default values.
+
+The old `kmscon.conf` format is no longer read.
 
 ## Differences from fbcon
 ### Loadkeys
 
 loadkeys doesn't work in kmscon, as it doesn't use the kernel tty for input.
-You can configure the layout in kmscon.conf, or in the command line.
+You can configure the layout in the `[keyboard]` table of kmscon.toml.
 If you build kmscon with dbus support, you can also change the layout at runtime with `localectl set-keymap <keymap>`
 
 ### setfont
 
 setfont doesn't work, as it sets the kernel font.
-you can configure the font in kmscon.conf
-```
-font-engine=freetype
-font-size=18
-# font-name is only for freetype/pango. Unifont and 8x16 uses their own bitmap.
-font-name=Hack Nerd Font
+you can configure the font in kmscon.toml
+```toml
+[font]
+engine = "freetype"
+size = 18
+# name is only for freetype/pango. Unifont and 8x16 use their own bitmap.
+name = "Hack Nerd Font"
 ```
 
 ### GUI application

@@ -2,25 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
-foreach name, deps : {
-    'output': [uterm_deps],
-    'vt': [uterm_deps],
-    'input': [uterm_deps],
-    'key': [],
-}
-    deps += [
-        kmscon_rs_deps,
-        shl_deps,
-        misc_deps,
-        xkbcommon_deps,
-    ]
-    test_name = f'test_@name@'
-    exe = executable(
-        test_name,
-        f'@test_name@.c',
-        dependencies: deps,
-    )
-endforeach
+test_key = executable('test_key', 'test_key.c')
 
 test_shl = executable(
     'test_shl',

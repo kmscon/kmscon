@@ -319,9 +319,9 @@ if enable_dracut
     )
 endif
 
-# kmscon.conf
+# kmscon.toml
 install_data(
-    'scripts/etc/kmscon.conf.example',
+    'scripts/etc/kmscon.toml.example',
     install_dir: join_paths(get_option('sysconfdir'), 'kmscon'),
 )
 if enable_libseat

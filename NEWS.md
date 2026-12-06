@@ -1,5 +1,36 @@
 = KMSCON Release News =
 
+## CHANGES with the next release
+### Important Notes
+The configuration is rewritten, and the configuration file is now
+`/etc/kmscon/kmscon.toml`, in the TOML format. The old `kmscon.conf` and
+`<seat>.seat.conf` files are no longer read, kmscon only prints a warning if
+they are present. See `kmscon.toml(5)` and `scripts/etc/kmscon.toml.example`
+to convert your configuration.
+
+* The settings are grouped in tables, like `[keyboard]`, `[font]`, `[video]`
+  or `[palette]`, and many are renamed, like `xkb-layout` which is now
+  `layout` in `[keyboard]`.
+* The keyboard shortcuts are in the `[keys]` table, and use a more readable
+  format, like `"Ctrl+Shift+c"`. A shortcut can also be a list.
+* The per-monitor `mode` and `screen` settings are replaced by
+  `[[video.output]]` tables, with `gpu`, `connector`, `mode`, `rotation` and
+  `enabled` settings.
+* The settings of a VT are in `[vt.<number>]` tables, like `[vt.2]` for
+  `/dev/tty2`, and the settings of a seat without VTs are in `[seat.<name>]`
+  tables, in the same file. The old `seat0.seat.conf` applied to all the
+  VTs.
+* Errors in the file are reported with their line number.
+
+The command line only keeps a few options: `--help`, `--version`,
+`--verbose`, `--debug`, `--silent`, `--config`, `--vt`, `--switchvt`,
+`--oneshot`, `--issue` and `--login`. All the other settings, like
+`--xkb-layout` or `--font-size`, are now only in the configuration file.
+`--configdir` is replaced by `--config`, which takes the path of the
+configuration file instead of its directory.
+
+The test tools `test_input`, `test_vt` and `test_output` are removed.
+
 ## CHANGES with 10.1.2
 ### Important Notes
 This release aligns VT switching shortcuts with fbcon.

@@ -36,7 +36,7 @@
 
 struct ev_eloop;
 struct input_key_event;
-struct kmscon_conf_t;
+struct kmscon_conf;
 struct locker;
 struct tsm_vte;
 
@@ -48,7 +48,7 @@ enum locker_event {
 /* The locker may be freed from this callback */
 typedef void (*locker_cb)(struct locker *locker, enum locker_event ev, void *data);
 
-struct locker *locker_new(struct ev_eloop *eloop, struct kmscon_conf_t *conf, const char *user,
+struct locker *locker_new(struct ev_eloop *eloop, struct kmscon_conf *conf, const char *user,
 			  const char *tty, unsigned int cols, unsigned int rows, locker_cb cb,
 			  void *data);
 void locker_free(struct locker *locker);

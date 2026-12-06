@@ -1,0 +1,615 @@
+<?xml version='1.0'?> <!--*-nxml-*-->
+<!DOCTYPE refentry PUBLIC "-//OASIS//DTD DocBook XML V4.2//EN"
+          "http://www.oasis-open.org/docbook/xml/4.2/docbookx.dtd">
+
+<!--
+  Written 2023 by Mirco "MacSlow" Müller <macslow@gmail.com>
+  Dedicated to the Public Domain
+-->
+
+<refentry id="kmscon.toml">
+  <refentryinfo>
+    <title>kmscon.toml</title>
+    <productname>kmscon.toml</productname>
+    <date>December 2026</date>
+    <authorgroup>
+      <author>
+        <contrib>Developer</contrib>
+        <firstname>Mirco</firstname>
+        <surname>Müller</surname>
+        <email>macslow@gmail.com</email>
+      </author>
+    </authorgroup>
+  </refentryinfo>
+
+  <refmeta>
+    <refentrytitle>kmscon.toml</refentrytitle>
+    <manvolnum>5</manvolnum>
+  </refmeta>
+
+  <refnamediv>
+    <refname>kmscon.toml</refname>
+    <refpurpose>Configuration file for KMS/DRM based System Console</refpurpose>
+  </refnamediv>
+
+  <refsect1>
+    <title>Description</title>
+    <para>kmscon.toml is the configuration file of
+          <citerefentry><refentrytitle>kmscon</refentrytitle><manvolnum>1</manvolnum></citerefentry>.
+          It sets the keyboard layout and shortcuts, the font, the colors, the
+          video modes of the monitors, and much more.</para>
+
+    <para>The file is in the TOML format (https://toml.io). The settings are
+          grouped in tables, like <varname>[keyboard]</varname> or
+          <varname>[font]</varname>. All the settings are optional: a setting
+          which is not in the file keeps its default value.</para>
+
+    <para>An unknown table or setting, or a setting with a wrong type or value,
+          is reported in the log with its line number, and ignored. A TOML
+          syntax error makes kmscon ignore the whole file.</para>
+
+    <para>The command line options of kmscon override the settings of this
+          file. The old <filename>kmscon.conf</filename> and
+          <filename>{seat}.seat.conf</filename> files are no longer read: kmscon
+          only prints a warning if they are present.</para>
+  </refsect1>
+
+  <refsect1>
+    <title>Example</title>
+    <programlisting>
+log-level = "info"
+
+[session]
+max = 6
+keyboard-control = true
+
+[keyboard]
+layout = "de"
+repeat-delay = 200
+
+[keys]
+zoom-in = "Ctrl+plus"
+reboot = "Ctrl+Alt+Delete"
+
+[video]
+hwaccel = true
+multi-monitor = "clone"
+
+[[video.output]]
+connector = "HDMI-A-1"
+mode = "1920x1080@60"
+rotation = "left"
+
+[font]
+name = "Meslo LG M"
+size = 14
+
+[palette]
+name = "solarized"
+
+[vt.2.keyboard]
+layout = "fr"
+    </programlisting>
+  </refsect1>
+
+  <refsect1>
+    <title>Top-level settings</title>
+    <para>These settings are at the beginning of the file, before any table.</para>
+    <variablelist>
+      <varlistentry>
+        <term><varname>log-level</varname></term>
+        <listitem>
+          <para>Log level: "warning", "notice", "info" or "debug". The <option>--silent</option>, <option>--verbose</option> and <option>--debug</option> command line options override it. (default: "notice")</para>
+        </listitem>
+      </varlistentry>
+      <varlistentry>
+        <term><varname>libseat</varname></term>
+        <listitem>
+          <para>Use libseat to manage the seat, and to open the input and video devices. (default: false)</para>
+        </listitem>
+      </varlistentry>
+    </variablelist>
+  </refsect1>
+
+  <refsect1>
+    <title>[session]</title>
+    <para>Terminal sessions.</para>
+    <variablelist>
+      <varlistentry>
+        <term><varname>max</varname></term>
+        <listitem>
+          <para>Maximum number of sessions. (default: 50)</para>
+        </listitem>
+      </varlistentry>
+      <varlistentry>
+        <term><varname>keyboard-control</varname></term>
+        <listitem>
+          <para>Allow the user to create and close sessions with the keyboard shortcuts <varname>terminal-new</varname> and <varname>session-close</varname>. (default: false)</para>
+        </listitem>
+      </varlistentry>
+    </variablelist>
+  </refsect1>
+
+  <refsect1>
+    <title>[terminal]</title>
+    <para>The terminal, and the login process started in it.</para>
+    <variablelist>
+      <varlistentry>
+        <term><varname>term</varname></term>
+        <listitem>
+          <para>Value of the TERM environment variable for the login process. The default is set at build time. (default: "@DEFAULT_TERM@")</para>
+        </listitem>
+      </varlistentry>
+      <varlistentry>
+        <term><varname>login</varname></term>
+        <listitem>
+          <para>The login process and its arguments, as a list of strings. The <option>--login</option> command line option overrides it. (default: ["/bin/login", "-p"])</para>
+        </listitem>
+      </varlistentry>
+      <varlistentry>
+        <term><varname>reset-env</varname></term>
+        <listitem>
+          <para>Reset the environment of the login process. (default: true)</para>
+        </listitem>
+      </varlistentry>
+      <varlistentry>
+        <term><varname>scrollback</varname></term>
+        <listitem>
+          <para>Number of lines kept in the scroll-back buffer. (default: 1000)</para>
+        </listitem>
+      </varlistentry>
+      <varlistentry>
+        <term><varname>backspace-sends-delete</varname></term>
+        <listitem>
+          <para>Send delete (^?) instead of backspace (^H) when the backspace key is pressed. (default: true)</para>
+        </listitem>
+      </varlistentry>
+      <varlistentry>
+        <term><varname>bell</varname></term>
+        <listitem>
+          <para>Forward the terminal bell to the console. (default: false)</para>
+        </listitem>
+      </varlistentry>
+      <varlistentry>
+        <term><varname>blink</varname></term>
+        <listitem>
+          <para>Allow the cursor and the text to blink. (default: true)</para>
+        </listitem>
+      </varlistentry>
+      <varlistentry>
+        <term><varname>lock-timeout</varname></term>
+        <listitem>
+          <para>Lock a terminal after this inactivity time, in seconds. 0 disables it. (default: 0)</para>
+        </listitem>
+      </varlistentry>
+    </variablelist>
+  </refsect1>
+
+  <refsect1>
+    <title>[issue]</title>
+    <para>The issue text displayed before the login prompt.</para>
+    <variablelist>
+      <varlistentry>
+        <term><varname>show</varname></term>
+        <listitem>
+          <para>Show the issue text before the login prompt. The <option>--no-issue</option> command line option overrides it. (default: true)</para>
+        </listitem>
+      </varlistentry>
+      <varlistentry>
+        <term><varname>path</varname></term>
+        <listitem>
+          <para>Files and directories searched for the issue text, in this order. In a directory, the *.issue files are read in alphabetical order. (default: ["/etc/issue", "/etc/issue.d", "/run/issue", "/run/issue.d", "/usr/lib/issue", "/usr/lib/issue.d"])</para>
+        </listitem>
+      </varlistentry>
+    </variablelist>
+  </refsect1>
+
+  <refsect1>
+    <title>[asciicast]</title>
+    <para>Asciinema recording played when the terminal opens.</para>
+    <variablelist>
+      <varlistentry>
+        <term><varname>file</varname></term>
+        <listitem>
+          <para>Path of the asciicast file to play, like "/usr/share/kmscon/welcome.cast". (default: none)</para>
+        </listitem>
+      </varlistentry>
+      <varlistentry>
+        <term><varname>loop</varname></term>
+        <listitem>
+          <para>Play the recording in a loop. (default: false)</para>
+        </listitem>
+      </varlistentry>
+    </variablelist>
+  </refsect1>
+
+  <refsect1>
+    <title>[keyboard]</title>
+    <para>Keyboard layout and repeat. By default, the system keyboard configuration is used. See <citerefentry><refentrytitle>xkeyboard-config</refentrytitle><manvolnum>7</manvolnum></citerefentry> for the possible values.</para>
+    <variablelist>
+      <varlistentry>
+        <term><varname>model</varname></term>
+        <listitem>
+          <para>XKB keyboard model, like "pc105". (default: none)</para>
+        </listitem>
+      </varlistentry>
+      <varlistentry>
+        <term><varname>layout</varname></term>
+        <listitem>
+          <para>XKB keyboard layout, like "us". (default: none)</para>
+        </listitem>
+      </varlistentry>
+      <varlistentry>
+        <term><varname>variant</varname></term>
+        <listitem>
+          <para>XKB keyboard variant. (default: none)</para>
+        </listitem>
+      </varlistentry>
+      <varlistentry>
+        <term><varname>options</varname></term>
+        <listitem>
+          <para>XKB keyboard options. (default: none)</para>
+        </listitem>
+      </varlistentry>
+      <varlistentry>
+        <term><varname>keymap</varname></term>
+        <listitem>
+          <para>Path of a complete XKB keymap file, used instead of the four settings above. (default: none)</para>
+        </listitem>
+      </varlistentry>
+      <varlistentry>
+        <term><varname>compose-file</varname></term>
+        <listitem>
+          <para>Path of an XKB compose file, for dead keys and the compose key. (default: none)</para>
+        </listitem>
+      </varlistentry>
+      <varlistentry>
+        <term><varname>repeat-delay</varname></term>
+        <listitem>
+          <para>Delay before the key repeat starts, in milliseconds. (default: 250)</para>
+        </listitem>
+      </varlistentry>
+      <varlistentry>
+        <term><varname>repeat-interval</varname></term>
+        <listitem>
+          <para>Delay between two key repeats, in milliseconds. (default: 50)</para>
+        </listitem>
+      </varlistentry>
+    </variablelist>
+  </refsect1>
+
+  <refsect1>
+    <title>[mouse]</title>
+    <para>Mouse support.</para>
+    <variablelist>
+      <varlistentry>
+        <term><varname>enabled</varname></term>
+        <listitem>
+          <para>Enable mouse support: text selection, wheel scrolling and mouse reporting to the applications. (default: true)</para>
+        </listitem>
+      </varlistentry>
+      <varlistentry>
+        <term><varname>natural-scrolling</varname></term>
+        <listitem>
+          <para>Invert the direction of the mouse wheel. (default: false)</para>
+        </listitem>
+      </varlistentry>
+    </variablelist>
+  </refsect1>
+
+  <refsect1>
+    <title>[keys]</title>
+    <para>Keyboard shortcuts. A shortcut is a list of modifiers and a key, separated by "+", like "Ctrl+Shift+c". The modifiers are Shift, Ctrl (or Control), Alt, Logo (or Super) and Lock. The keys are XKB keysym names, case-sensitive, as in xkbcommon-keysyms.h without the XKB_KEY_ prefix. A setting is either one shortcut, or a list of shortcuts. "" or [] disables it.</para>
+    <variablelist>
+      <varlistentry>
+        <term><varname>scroll-up</varname></term>
+        <listitem>
+          <para>Scroll up one line. (default: "Shift+Up")</para>
+        </listitem>
+      </varlistentry>
+      <varlistentry>
+        <term><varname>scroll-down</varname></term>
+        <listitem>
+          <para>Scroll down one line. (default: "Shift+Down")</para>
+        </listitem>
+      </varlistentry>
+      <varlistentry>
+        <term><varname>page-up</varname></term>
+        <listitem>
+          <para>Scroll up one page. (default: "Shift+Prior")</para>
+        </listitem>
+      </varlistentry>
+      <varlistentry>
+        <term><varname>page-down</varname></term>
+        <listitem>
+          <para>Scroll down one page. (default: "Shift+Next")</para>
+        </listitem>
+      </varlistentry>
+      <varlistentry>
+        <term><varname>zoom-in</varname></term>
+        <listitem>
+          <para>Increase the font size. (default: ["Ctrl+plus", "Ctrl+equal"])</para>
+        </listitem>
+      </varlistentry>
+      <varlistentry>
+        <term><varname>zoom-out</varname></term>
+        <listitem>
+          <para>Decrease the font size. (default: "Ctrl+minus")</para>
+        </listitem>
+      </varlistentry>
+      <varlistentry>
+        <term><varname>session-next</varname></term>
+        <listitem>
+          <para>Switch to the next session. (default: "Ctrl+Logo+Right")</para>
+        </listitem>
+      </varlistentry>
+      <varlistentry>
+        <term><varname>session-prev</varname></term>
+        <listitem>
+          <para>Switch to the previous session. (default: "Ctrl+Logo+Left")</para>
+        </listitem>
+      </varlistentry>
+      <varlistentry>
+        <term><varname>session-close</varname></term>
+        <listitem>
+          <para>Close the current session. Needs <varname>keyboard-control</varname> in [session]. (default: "Ctrl+Logo+BackSpace")</para>
+        </listitem>
+      </varlistentry>
+      <varlistentry>
+        <term><varname>terminal-new</varname></term>
+        <listitem>
+          <para>Open a new terminal session. Needs <varname>keyboard-control</varname> in [session]. (default: "Ctrl+Logo+Return")</para>
+        </listitem>
+      </varlistentry>
+      <varlistentry>
+        <term><varname>rotate-cw</varname></term>
+        <listitem>
+          <para>Rotate the screen clockwise. (default: ["Logo+plus", "Logo+equal"])</para>
+        </listitem>
+      </varlistentry>
+      <varlistentry>
+        <term><varname>rotate-ccw</varname></term>
+        <listitem>
+          <para>Rotate the screen counter-clockwise. (default: "Logo+minus")</para>
+        </listitem>
+      </varlistentry>
+      <varlistentry>
+        <term><varname>lock</varname></term>
+        <listitem>
+          <para>Lock the terminal. (default: "Logo+l")</para>
+        </listitem>
+      </varlistentry>
+      <varlistentry>
+        <term><varname>reboot</varname></term>
+        <listitem>
+          <para>Reboot the system. Disabled by default. (default: [])</para>
+        </listitem>
+      </varlistentry>
+      <varlistentry>
+        <term><varname>fbcon-vt-switch</varname></term>
+        <listitem>
+          <para>Switch VT with Alt+Fn, Ctrl+Alt+Fn, Alt+Left/Right and Logo+Left/Right, like fbcon. This setting is a boolean, not a shortcut. (default: true)</para>
+        </listitem>
+      </varlistentry>
+    </variablelist>
+  </refsect1>
+
+  <refsect1>
+    <title>[video]</title>
+    <para>Video output.</para>
+    <variablelist>
+      <varlistentry>
+        <term><varname>drm</varname></term>
+        <listitem>
+          <para>Use DRM if available, otherwise fbdev. (default: true)</para>
+        </listitem>
+      </varlistentry>
+      <varlistentry>
+        <term><varname>hwaccel</varname></term>
+        <listitem>
+          <para>Use 3D hardware acceleration (OpenGL ES) if available. (default: false)</para>
+        </listitem>
+      </varlistentry>
+      <varlistentry>
+        <term><varname>gpus</varname></term>
+        <listitem>
+          <para>GPUs to use: "all", "aux" (primary and auxiliary GPUs) or "primary". (default: "all")</para>
+        </listitem>
+      </varlistentry>
+      <varlistentry>
+        <term><varname>keep-mode</varname></term>
+        <listitem>
+          <para>Keep the current video mode, instead of setting the preferred mode of the monitor. It is ignored for the outputs with a <varname>mode</varname> in [[video.output]]. (default: false)</para>
+        </listitem>
+      </varlistentry>
+      <varlistentry>
+        <term><varname>multi-monitor</varname></term>
+        <listitem>
+          <para>With several monitors: "clone" uses the smallest number of columns and rows of all the monitors, "scaled" does the same and then increases the font size on the larger monitors to fill them, and "largest" uses the largest number of columns and rows, so the text is cut on the smaller monitors. (default: "scaled")</para>
+        </listitem>
+      </varlistentry>
+      <varlistentry>
+        <term><varname>dpms-timeout</varname></term>
+        <listitem>
+          <para>Turn the screens off after this inactivity time, in seconds. 0 disables it. (default: 600)</para>
+        </listitem>
+      </varlistentry>
+      <varlistentry>
+        <term><varname>software-cursor</varname></term>
+        <listitem>
+          <para>Always draw the mouse pointer in software, without the hardware cursor. (default: false)</para>
+        </listitem>
+      </varlistentry>
+    </variablelist>
+  </refsect1>
+
+  <refsect1>
+    <title>[[video.output]]</title>
+    <para>Settings of an output (monitor). This is an array of tables: each [[video.output]] adds an entry, and applies to the outputs matching its <varname>gpu</varname> and <varname>connector</varname>, which are both optional. When several entries match an output, the most precise one is used: gpu and connector, then connector only, then gpu only, then none. The names of the GPUs and connectors are in the log, for example with: journalctl -u kmsconvt@* | grep Display</para>
+    <variablelist>
+      <varlistentry>
+        <term><varname>gpu</varname></term>
+        <listitem>
+          <para>GPU of the output, like "pci-0000:0d:00.0". (default: none)</para>
+        </listitem>
+      </varlistentry>
+      <varlistentry>
+        <term><varname>connector</varname></term>
+        <listitem>
+          <para>Connector of the output, like "HDMI-A-1". (default: none)</para>
+        </listitem>
+      </varlistentry>
+      <varlistentry>
+        <term><varname>mode</varname></term>
+        <listitem>
+          <para>Video mode, "{width}x{height}" or "{width}x{height}@{refresh rate}", like "1920x1080@60". (default: none)</para>
+        </listitem>
+      </varlistentry>
+      <varlistentry>
+        <term><varname>rotation</varname></term>
+        <listitem>
+          <para>Rotation: "normal", "left", "right" or "upside-down". (default: "normal")</para>
+        </listitem>
+      </varlistentry>
+      <varlistentry>
+        <term><varname>enabled</varname></term>
+        <listitem>
+          <para>Set it to false to not use this output. If all the outputs are disabled, they are all used anyway. (default: true)</para>
+        </listitem>
+      </varlistentry>
+    </variablelist>
+  </refsect1>
+
+  <refsect1>
+    <title>[font]</title>
+    <para>Font used to draw the text.</para>
+    <variablelist>
+      <varlistentry>
+        <term><varname>engine</varname></term>
+        <listitem>
+          <para>Font engine: "freetype", "pango", "unifont", "psf" or "8x16". (default: the first available)</para>
+        </listitem>
+      </varlistentry>
+      <varlistentry>
+        <term><varname>name</varname></term>
+        <listitem>
+          <para>Font name, for fontconfig. (default: "monospace")</para>
+        </listitem>
+      </varlistentry>
+      <varlistentry>
+        <term><varname>size</varname></term>
+        <listitem>
+          <para>Font size in pixels. 0 chooses it from the screen resolution. (default: 0)</para>
+        </listitem>
+      </varlistentry>
+    </variablelist>
+  </refsect1>
+
+  <refsect1>
+    <title>[palette]</title>
+    <para>Colors of the terminal.</para>
+    <variablelist>
+      <varlistentry>
+        <term><varname>name</varname></term>
+        <listitem>
+          <para>Color palette: "default", "legacy", "vga", "nord", "solarized",
+                "solarized-black", "solarized-white", "soft-black",
+                "base16-dark", "base16-light", or "custom" to use the colors
+                below. (default: "default")</para>
+        </listitem>
+      </varlistentry>
+      <varlistentry>
+        <term><varname>black</varname>, <varname>red</varname>, <varname>green</varname>, <varname>yellow</varname>, <varname>blue</varname>, <varname>magenta</varname>, <varname>cyan</varname>, <varname>light-grey</varname>, <varname>dark-grey</varname>, <varname>light-red</varname>, <varname>light-green</varname>, <varname>light-yellow</varname>, <varname>light-blue</varname>, <varname>light-magenta</varname>, <varname>light-cyan</varname>, <varname>white</varname>, <varname>foreground</varname>, <varname>background</varname></term>
+        <listitem>
+          <para>Colors of the "custom" palette, as "#rrggbb". The defaults
+                are:</para>
+          <programlisting>
+black         = "#000000"
+red           = "#cd0000"
+green         = "#00cd00"
+yellow        = "#cdcd00"
+blue          = "#0000ee"
+magenta       = "#cd00cd"
+cyan          = "#00cdcd"
+light-grey    = "#e5e5e5"
+dark-grey     = "#7f7f7f"
+light-red     = "#ff0000"
+light-green   = "#00ff00"
+light-yellow  = "#ffff00"
+light-blue    = "#5c5cff"
+light-magenta = "#ff00ff"
+light-cyan    = "#00ffff"
+white         = "#ffffff"
+foreground    = "#e5e5e5"
+background    = "#000000"
+          </programlisting>
+        </listitem>
+      </varlistentry>
+    </variablelist>
+  </refsect1>
+
+  <refsect1>
+    <title>VT and seat settings</title>
+    <para>The settings of a single VT, or of a single seat, are in
+          <varname>[vt.{number}]</varname> or <varname>[seat.{name}]</varname>
+          tables. They can contain all the tables and settings above, and
+          override the settings of the main tables:</para>
+
+    <variablelist>
+      <varlistentry>
+        <term><varname>[vt.{number}]</varname></term>
+        <listitem>
+          <para>When kmscon runs on a VT, the table of its VT number, from 1 to
+                63, is used. For example, <varname>[vt.2]</varname> applies to
+                /dev/tty2, which kmsconvt@tty2.service uses. The number is
+                written without leading zero: <varname>[vt.02]</varname> is
+                reported and ignored. All the VTs are on
+                seat0, so the <varname>[seat.{name}]</varname> tables don't
+                apply on a VT.</para>
+        </listitem>
+      </varlistentry>
+      <varlistentry>
+        <term><varname>[seat.{name}]</varname></term>
+        <listitem>
+          <para>When kmscon runs on a seat without VTs, like seat1, the table
+                of the seat name is used.</para>
+        </listitem>
+      </varlistentry>
+    </variablelist>
+
+    <para>For example, this sets a French keyboard layout on /dev/tty2, a
+          larger font on /dev/tty3, and debug messages on seat1:</para>
+    <programlisting>
+[vt.2.keyboard]
+layout = "fr"
+
+[vt.3.font]
+size = 24
+
+[seat.seat1]
+log-level = "debug"
+    </programlisting>
+  </refsect1>
+
+  <refsect1>
+    <title>Files</title>
+    <variablelist>
+      <varlistentry>
+        <term><option>Configuration file</option></term>
+        <listitem>
+          <para><filename>@CONFIG_DIR@/kmscon.toml</filename>. Another file
+                can be used with the <option>--config</option> command
+                line option.</para>
+        </listitem>
+      </varlistentry>
+    </variablelist>
+  </refsect1>
+
+  <refsect1>
+    <title>See Also</title>
+    <para>
+      <citerefentry><refentrytitle>kmscon</refentrytitle><manvolnum>1</manvolnum></citerefentry>,
+      <citerefentry><refentrytitle>xkeyboard-config</refentrytitle><manvolnum>7</manvolnum></citerefentry>
+    </para>
+  </refsect1>
+</refentry>

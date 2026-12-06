@@ -226,7 +226,7 @@ static void print_font(PangoLayout *layout, unsigned int font_size, unsigned int
 }
 
 /*
- * This appends ",monospace," to the font provided in kmscon.conf, so that if the
+ * This appends ",monospace," to the font provided in kmscon.toml, so that if the
  * specified font is not found, pango will still look for a monospace font.
  */
 static PangoFontDescription *new_pango_description(const char *name)

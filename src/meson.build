@@ -9,15 +9,25 @@
 # links it and exports its symbols (export_dynamic) so that plugins can use
 # them. The rlib is for the Rust integration tests and doctests.
 #
+
+src_inc = [include_directories('.')]
+
+subdir('shl')
+
 subdir('tsm')
 
 kmscon_rs_pkg = rust.workspace().package()
 kmscon_rs = kmscon_rs_pkg.library('kmscon_rs', rust_abi: 'c')
 kmscon_rs_rlib = kmscon_rs_pkg.library('kmscon_rs+10', rust_abi: 'rust')
+# The Rust code needs shl, which needs the
+# logger in kmscon_rs: link them together, so any executable can use
+# kmscon_rs alone.
 kmscon_rs_deps = declare_dependency(
     include_directories: tsm_inc,
     link_with: kmscon_rs,
+    dependencies: [shl_deps],
 )
+
 rust.test('kmscon_rs', kmscon_rs)
 
 #
@@ -48,9 +58,6 @@ shader_regex = [
     '',  # Newlines
 ]
 
-src_inc = [include_directories('.')]
-
-subdir('shl')
 
 subdir('font')
 subdir('input')
@@ -68,7 +75,6 @@ subdir('uterm')
 
 kmscon_srcs = [
     'seat.c',
-    'config.c',
     'locker.c',
     'main.c',
     'terminal.c',
