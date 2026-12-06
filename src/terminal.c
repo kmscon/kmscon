@@ -937,6 +937,13 @@ static void forward_pointer_event(struct kmscon_terminal *term, struct input_poi
 	wheel = ev->wheel;
 	if (term->conf->natural_scrolling)
 		wheel = -wheel;
+	if (term->conf->swap_buttons) {
+		/* Swap left and right mouse buttons */
+		if (button == 0)
+			button = 2;
+		else if (button == 2)
+			button = 0;
+	}
 
 	switch (ev->event) {
 	case POINTER_MOVED:
@@ -969,7 +976,18 @@ static void forward_pointer_event(struct kmscon_terminal *term, struct input_poi
 
 static void handle_pointer_button(struct kmscon_terminal *term, struct input_pointer_event *ev)
 {
-	switch (ev->button) {
+	unsigned int button;
+
+	button = ev->button;
+	if (term->conf->swap_buttons) {
+		/* Swap left and right mouse buttons */
+		if (button == 0)
+			button = 2;
+		else if (button == 2)
+			button = 0;
+	}
+
+	switch (button) {
 	case 0:
 		if (ev->pressed) {
 			if (ev->double_click) {

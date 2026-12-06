@@ -327,6 +327,17 @@ font-name=Ubuntu Mono
       </varlistentry>
 
       <varlistentry>
+        <term><option>swap-buttons</option></term>
+        <listitem>
+          <para>Swap the left and right mouse buttons for left-handed use.
+                When enabled, the physical right button acts as left click and
+                vice versa.
+                (default: off)
+          </para>
+        </listitem>
+      </varlistentry>
+
+      <varlistentry>
         <term><option>soft-cursor</option></term>
         <listitem>
           <para>Force software cursor, if hardware cursor is not working properly.
