@@ -143,6 +143,8 @@ struct kmscon_conf_t {
 	unsigned int xkb_repeat_rate;
 	/* Enable mouse support */
 	bool mouse;
+	/* Swap left and right mouse buttons (left-handed support) */
+	bool swap_buttons;
 	/* Natural scrolling (invert mouse wheel direction) */
 	bool natural_scrolling;
 	/* Force software cursor */
