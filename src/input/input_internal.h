@@ -132,6 +132,7 @@ struct input {
 	struct xkb_compose_table *compose_table;
 
 	bool mouse_enabled;
+	bool natural_scrolling;
 	struct shl_hook *pointer_hook;
 	int32_t pointer_max_x;
 	int32_t pointer_max_y;

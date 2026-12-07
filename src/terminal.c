@@ -933,8 +933,6 @@ static void forward_pointer_event(struct kmscon_terminal *term, struct input_poi
 
 	button = ev->button;
 	wheel = ev->wheel;
-	if (term->conf->natural_scrolling)
-		wheel = -wheel;
 
 	switch (ev->event) {
 	case POINTER_MOVED:
@@ -1064,7 +1062,7 @@ static void pointer_event(struct input *input, struct input_pointer_event *ev, v
 			else
 				zoom_out(term);
 		} else {
-			if (term->conf->natural_scrolling != (ev->wheel > 0))
+			if (ev->wheel > 0)
 				tsm_vte_sb_up(term->vte, 3);
 			else
 				tsm_vte_sb_down(term->vte, 3);

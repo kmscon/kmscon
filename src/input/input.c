@@ -568,7 +568,7 @@ int input_update_keymap(struct input *input, const char *model, const char *layo
 
 SHL_EXPORT
 void input_set_conf(struct input *input, unsigned int repeat_delay, unsigned int repeat_rate,
-		    bool mouse_enabled)
+		    bool mouse_enabled, bool natural_scrolling)
 {
 	if (!repeat_delay)
 		repeat_delay = 250;
@@ -582,6 +582,7 @@ void input_set_conf(struct input *input, unsigned int repeat_delay, unsigned int
 	input->repeat_delay = repeat_delay;
 	input->repeat_rate = repeat_rate;
 	input->mouse_enabled = mouse_enabled;
+	input->natural_scrolling = natural_scrolling;
 }
 
 SHL_EXPORT
