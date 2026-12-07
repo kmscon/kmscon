@@ -755,7 +755,7 @@ int kmscon_seat_new(struct kmscon_seat **out, const struct kmscon_conf *main_con
 #endif
 
 	input_set_conf(seat->input, seat->conf->xkb_repeat_delay, seat->conf->xkb_repeat_rate,
-		       seat->conf->mouse);
+		       seat->conf->mouse, seat->conf->natural_scrolling);
 
 	ret = input_set_keymap(seat->input, seat->conf->xkb_model, seat->conf->xkb_layout,
 			       seat->conf->xkb_variant, seat->conf->xkb_options,

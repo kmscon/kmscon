@@ -41,6 +41,11 @@ static void pointer_dev_send_wheel(struct input_dev *dev, int32_t value)
 {
 	struct input_pointer_event pev = {0};
 
+	/* Invert the wheel direction for natural scrolling, so all consumers
+	 * of the event see the user's intended scroll direction. */
+	if (dev->input->natural_scrolling)
+		value = -value;
+
 	pev.event = POINTER_WHEEL;
 	pev.wheel = value;
 
