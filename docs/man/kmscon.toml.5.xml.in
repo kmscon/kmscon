@@ -187,7 +187,7 @@ layout = "fr"
 
   <refsect1>
     <title>[issue]</title>
-    <para>The issue text displayed before the login prompt.</para>
+    <para>The issue text displayed before the login prompt. kmscon comes with a colorful one, to use it: <command>ln -s /usr/share/kmscon/kmscon.issue /etc/issue.d/</command></para>
     <variablelist>
       <varlistentry>
         <term><varname>show</varname></term>

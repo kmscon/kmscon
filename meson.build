@@ -338,6 +338,11 @@ install_data(
     'scripts/etc/kmscon.toml.example',
     install_dir: join_paths(get_option('sysconfdir'), 'kmscon'),
 )
+# kmscon.issue
+install_data(
+    'scripts/issue.d/kmscon.issue',
+    install_dir: datadir / 'kmscon',
+)
 if enable_libseat
     install_data(
         'scripts/pam/kmscon',
