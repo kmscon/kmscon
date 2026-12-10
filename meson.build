@@ -92,11 +92,6 @@ libdrm_deps = dependency('libdrm', disabler: true, required: require_libdrm)
 gbm_deps = dependency('gbm', disabler: true, required: get_option('video_drm3d'))
 egl_deps = dependency('egl', disabler: true, required: get_option('video_drm3d'))
 glesv2_deps = dependency('glesv2', disabler: true, required: require_glesv2)
-pango_deps = dependency(
-    'pangoft2',
-    disabler: true,
-    required: get_option('font_pango'),
-)
 freetype_deps = dependency(
     'freetype2',
     disabler: true,
@@ -150,7 +145,6 @@ foreach name, reqs : {
     'font_psf': [],
     'font_unifont': [],
     'font_freetype': [freetype_deps, fontconfig_deps],
-    'font_pango': [pango_deps],
     'dbus': [dbus_deps],
     'pam': [pam_deps],
 }

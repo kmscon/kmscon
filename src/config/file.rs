@@ -570,7 +570,7 @@ rotation = "upside-down"
 enabled = false
 
 [font]
-engine = "pango"
+engine = "freetype"
 name = "DejaVu Sans Mono"
 size = 16
 
@@ -626,7 +626,7 @@ background = "#101010"
                 },
             ]
         );
-        assert_eq!(c.font_engine.as_deref(), Some("pango"));
+        assert_eq!(c.font_engine.as_deref(), Some("freetype"));
         assert_eq!(c.font_name, "DejaVu Sans Mono");
         assert_eq!(c.font_size, 16);
         assert_eq!(c.palette.as_deref(), Some("custom"));

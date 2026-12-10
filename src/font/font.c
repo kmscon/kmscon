@@ -32,7 +32,7 @@
  * on the screen. This font handling subsystem provides a very simple API to
  * load arbitrary font-renderer backends. That is, you can choose from
  * in-memory bitmap fonts up to full Unicode compatible font libraries like
- * pango during runtime.
+ * freetype during runtime.
  *
  * This system does not provide any renderer by itself. You need to register one
  * of the available font-renderers first which then is used as backend for this
@@ -122,7 +122,7 @@ void kmscon_font_unregister(const char *name)
 	shl_register_remove(&font_reg, name);
 }
 
-static const char *default_backend[] = {"freetype", "pango", "unifont", "psf", "8x16"};
+static const char *default_backend[] = {"freetype", "unifont", "psf", "8x16"};
 
 static int init_font(struct kmscon_font *font, struct shl_register_record *record, const char *name,
 		     unsigned int height)

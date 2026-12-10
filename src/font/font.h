@@ -120,7 +120,6 @@ bool kmscon_font_blocks_draw(uint32_t ch, unsigned int width, unsigned int heigh
 extern struct kmscon_font_ops kmscon_font_8x16_ops;
 extern struct kmscon_font_ops kmscon_font_psf_ops;
 extern struct kmscon_font_ops kmscon_font_unifont_ops;
-extern struct kmscon_font_ops kmscon_font_pango_ops;
 extern struct kmscon_font_ops kmscon_font_freetype_ops;
 
 #endif /* KMSCON_FONT_H */

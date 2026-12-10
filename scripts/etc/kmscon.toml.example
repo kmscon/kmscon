@@ -130,7 +130,7 @@
 #enabled = true
 
 [font]
-# Font engine: "freetype", "pango", "unifont", "psf" or "8x16".
+# Font engine: "freetype", "unifont", "psf" or "8x16".
 # By default, the first one available.
 #engine = "freetype"
 # Font name, for fontconfig
