@@ -27,7 +27,6 @@ For font handling the following is required:
 - [psf](https://aeb.win.tue.nl/linux/kbd/font-formats-1.html): bitmap font backend, this requires no external dependencies, but you need to provide a path to a psf file that kmscon can read.
 - [unifont](https://unifoundry.com/unifont/index.html): embed unifont in kmscon, this requires no external dependencies.
 - [freetype](https://freetype.org/): lightweight font rendering, using only freetype2 and fontconfig.
-- [pango](https://gitlab.gnome.org/GNOME/pango): drawing text with Pango requires: glib, pango, fontconfig, freetype2 and more
 
 #### Seats
 - [libseat](https://sr.ht/~kennylevinsen/seatd/): Kmscon can take a seat with libseat . In this case you must have either systemd-logind, elogind, or seatd configured. It allows to run kmscon as a regular user, and configure which GPU/input device are allowed for kmscon. The drawback is that kmscon-launch-gui won't work to launch another GUI that uses libseat, as the seat is already in use.
@@ -89,7 +88,6 @@ explicitly enable it via command line:
 |`font_psf`| `auto` | PC Screen font renderer, support psf1/psf2 |
 |`font_unifont`| `auto` | Static built-in font, with integer scaling (Unicode Unifont) |
 |`font_freetype`| `auto` | Freetype2 based scalable font renderer, also handle bitmap fonts |
-|`font_pango`| `auto` | Pango based scalable font renderer |
 |`renderer_gltex`| `auto` | OpenGLESv2 accelerated renderer |
 |`docs`|`auto`| Build manpages and documentation |
 |`term`|`kmscon`| Default $TERM value |
@@ -135,7 +133,7 @@ you can configure the font in kmscon.toml
 [font]
 engine = "freetype"
 size = 18
-# name is only for freetype/pango. Unifont and 8x16 use their own bitmap.
+# name is only for freetype. Unifont and 8x16 use their own bitmap.
 name = "Hack Nerd Font"
 ```
 

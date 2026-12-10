@@ -186,11 +186,6 @@ static void print_version(bool verbose)
 #else
 	printf("  - FBDEV support: disabled\n");
 #endif
-#ifdef BUILD_ENABLE_FONT_PANGO
-	printf("  - Pango font support: enabled\n");
-#else
-	printf("  - Pango font support: disabled\n");
-#endif
 }
 
 int main(int argc, char **argv)

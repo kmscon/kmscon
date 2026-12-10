@@ -95,7 +95,7 @@
           <para>Print version information and exit. When combined with
                 <option>--verbose</option>, additional build information is shown
                 including compilation date and time, and enabled build options
-                (DRM 2D/3D support, FBDEV support, Pango font support).</para>
+                (DRM 2D/3D support, FBDEV support).</para>
         </listitem>
       </varlistentry>
 

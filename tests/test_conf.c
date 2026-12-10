@@ -90,7 +90,7 @@ static const char toml[] = "log-level = \"warning\"\n"
 			   "rotation = \"left\"\n"
 			   "enabled = false\n"
 			   "[font]\n"
-			   "engine = \"pango\"\n"
+			   "engine = \"freetype\"\n"
 			   "name = \"Mono\"\n"
 			   "size = 21\n"
 			   "[palette]\n"
@@ -191,7 +191,7 @@ static void check_main(struct kmscon_conf *conf)
 	assert(!strcmp(conf->multi_monitor, "largest"));
 	assert(conf->dpms_timeout == 5);
 	assert(conf->soft_cursor);
-	assert(!strcmp(conf->font_engine, "pango"));
+	assert(!strcmp(conf->font_engine, "freetype"));
 	assert(!strcmp(conf->font_name, "Mono"));
 	assert(conf->font_size == 21);
 	assert(!strcmp(conf->palette, "custom"));

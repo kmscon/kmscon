@@ -85,17 +85,3 @@ if enable_font_freetype
         install_dir: moduledir,
     )
 endif
-
-if enable_font_pango
-    mod_pango = shared_module(
-        'mod-pango',
-        [
-            'font_pango.c',
-            'mod_pango.c',
-        ],
-        name_prefix: '',
-        dependencies: [libtsm_headers_deps, pango_deps, threads_deps, shl_deps],
-        install: true,
-        install_dir: moduledir,
-    )
-endif

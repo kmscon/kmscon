@@ -493,7 +493,7 @@ layout = "fr"
       <varlistentry>
         <term><varname>engine</varname></term>
         <listitem>
-          <para>Font engine: "freetype", "pango", "unifont", "psf" or "8x16". (default: the first available)</para>
+          <para>Font engine: "freetype", "unifont", "psf" or "8x16". (default: the first available)</para>
         </listitem>
       </varlistentry>
       <varlistentry>
