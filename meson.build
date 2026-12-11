@@ -39,6 +39,17 @@ add_project_link_arguments(
     language: 'c',
 )
 
+# Optimize the Rust code (including the crates) for size when optimizing:
+# it makes the binary noticeably smaller. A single codegen unit per crate
+# lets rustc optimize across the whole crate, at the cost of a slower build.
+if get_option('optimization') not in ['0', 'g']
+    add_global_arguments(
+        '-Copt-level=z',
+        '-Ccodegen-units=1',
+        language: 'rust',
+    )
+endif
+
 #
 # Directory structure
 #
