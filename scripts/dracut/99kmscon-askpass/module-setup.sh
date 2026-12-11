@@ -21,8 +21,8 @@ install() {
         kmscon \
         systemd-tty-ask-password-agent
 
-    inst_multiple -o \
-        /etc/kmscon/kmscon.toml
+    inst_dir /etc/kmscon
+    localectl | awk 'BEGIN { print "[keyboard]" } /X11/ && !/n\/a/ { k = tolower($2); sub(/:/, "", k); sub(/^[^:]*: */, ""); print k " = \"" $0 "\"" }' > "${initdir}/etc/kmscon/kmscon.toml"
 
     inst_multiple -o \
         "${systemdsystemunitdir}/systemd-ask-password-kmscon.path" \
