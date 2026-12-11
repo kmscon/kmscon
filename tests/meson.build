@@ -2,11 +2,16 @@
 #
 # SPDX-License-Identifier: MIT
 
-test_key = executable('test_key', 'test_key.c')
+# The tests check their results with assert(), keep it even when
+# b_ndebug disables it for release builds.
+test_c_args = ['-UNDEBUG']
+
+test_key = executable('test_key', 'test_key.c', c_args: test_c_args)
 
 test_shl = executable(
     'test_shl',
     'test_shl.c',
+    c_args: test_c_args,
     dependencies: [kmscon_rs_deps, shl_deps, check_deps],
 )
 test(
@@ -19,6 +24,7 @@ test(
 test_text = executable(
     'test_text',
     'test_text.c',
+    c_args: test_c_args,
     dependencies: [kmscon_rs_deps, shl_deps],
 )
 test('test_text', test_text)
@@ -26,6 +32,7 @@ test('test_text', test_text)
 test_bbulk = executable(
     'test_bbulk',
     'test_bbulk.c',
+    c_args: test_c_args,
     include_directories: src_inc,
     dependencies: [kmscon_rs_deps, htable_deps],
 )
@@ -35,6 +42,7 @@ test_asciinema = executable(
     'test_asciinema',
     'test_asciinema.c',
     '../src/misc/asciinema.c',
+    c_args: test_c_args,
     include_directories: misc_inc,
     dependencies: [kmscon_rs_deps, shl_deps, eloop_deps],
 )
@@ -44,6 +52,7 @@ if enable_font_freetype
     test_font_freetype = executable(
         'test_font_freetype',
         'test_font_freetype.c',
+        c_args: test_c_args,
         include_directories: src_inc,
         dependencies: [
             kmscon_rs_deps,
@@ -59,6 +68,7 @@ endif
 test_conf = executable(
     'test_conf',
     'test_conf.c',
+    c_args: test_c_args,
     include_directories: [src_inc, misc_inc],
     dependencies: [kmscon_rs_deps, shl_deps],
 )
@@ -68,6 +78,7 @@ test('test_conf', test_conf)
 test_tsm = executable(
     'test_tsm',
     'test_tsm.c',
+    c_args: test_c_args,
     dependencies: [kmscon_rs_deps],
 )
 test('test_tsm', test_tsm)
