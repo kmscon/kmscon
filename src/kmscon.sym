@@ -1,0 +1,18 @@
+/*
+ * Symbols exported by the kmscon binary to its plugins.
+ *
+ * export_dynamic exports every global symbol, which includes the Rust
+ * internal symbols of the kmscon_rs static library (std, vte, toml, ...).
+ * The linker can't garbage-collect exported symbols, so hide the Rust
+ * mangled ones; the C API keeps being exported.
+ */
+{
+    global: *;
+    local:
+        _R*;      /* Rust v0 mangling */
+        _ZN*;     /* Rust legacy mangling */
+        rust_*;
+        __rust_*;
+        __rdl_*;
+        __rg_*;
+};

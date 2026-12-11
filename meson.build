@@ -30,6 +30,13 @@ add_project_arguments(
     language: 'c',
 )
 
+# Drop the unused sections produced by -ffunction-sections/-fdata-sections,
+# and the unused code of the Rust static library.
+add_project_link_arguments(
+    '-Wl,--gc-sections',
+    language: 'c',
+)
+
 #
 # Directory structure
 #
