@@ -494,7 +494,7 @@ int render_draw(struct render *rdr, struct tsm_vte *vte, bool cursor_blink)
 	enum tsm_cursor_style style;
 	bool visible;
 
-	if (!rdr || !vte)
+	if (!rdr || !rdr->rendering || !vte)
 		return -EINVAL;
 
 	cells = tsm_vte_render(vte);
