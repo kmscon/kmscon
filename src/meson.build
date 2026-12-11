@@ -17,7 +17,13 @@ subdir('shl')
 subdir('tsm')
 
 kmscon_rs_pkg = rust.workspace().package()
-kmscon_rs = kmscon_rs_pkg.library('kmscon_rs', rust_abi: 'c')
+# panic=abort, like the Cargo release profile: a panic can't unwind through
+# the C callers anyway, and the unwinding code is not needed.
+kmscon_rs = kmscon_rs_pkg.library(
+    'kmscon_rs',
+    rust_abi: 'c',
+    rust_args: ['-C', 'panic=abort'],
+)
 kmscon_rs_rlib = kmscon_rs_pkg.library('kmscon_rs+10', rust_abi: 'rust')
 # The Rust code needs shl, which needs the
 # logger in kmscon_rs: link them together, so any executable can use
@@ -28,7 +34,8 @@ kmscon_rs_deps = declare_dependency(
     dependencies: [shl_deps],
 )
 
-rust.test('kmscon_rs', kmscon_rs)
+# The test harness needs unwinding to report failing tests.
+rust.test('kmscon_rs', kmscon_rs, rust_args: ['-C', 'panic=unwind'])
 
 #
 # Binary File Compiler
@@ -95,11 +102,19 @@ if enable_pam
     kmscon_dep += pam_deps
 endif
 
+# kmscon exports its symbols for the plugins, but the version script hides
+# the Rust internal symbols of kmscon_rs, so the linker can drop the unused
+# ones.
+kmscon_sym = files('kmscon.sym')
 kmscon = executable(
     'kmscon',
     kmscon_srcs,
     dependencies: kmscon_dep,
     export_dynamic: true,
+    link_args: ['-Wl,--version-script=' + (
+        meson.current_source_dir() / 'kmscon.sym'
+    )],
+    link_depends: kmscon_sym,
     install: true,
     install_dir: bindir,
 )
