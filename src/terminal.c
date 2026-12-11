@@ -189,7 +189,9 @@ static void do_redraw_screen(struct screen *scr)
 	scr->pending = false;
 
 	tsm_vte_get_default_attr(scr->term->vte, &attr);
-	render_prepare(scr->rdr, &attr, scr->term->blinking);
+	ret = render_prepare(scr->rdr, &attr, scr->term->blinking);
+	if (ret)
+		return;
 
 	if (scr->term->locker)
 		render_draw(scr->rdr, locker_get_vte(scr->term->locker),
