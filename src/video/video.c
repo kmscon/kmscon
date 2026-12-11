@@ -298,7 +298,7 @@ int display_swap(struct display *disp)
 	if (!disp || !display_is_online(disp) || !video_is_awake(disp->video))
 		return -EINVAL;
 	if (disp->ops->swap)
-		disp->ops->swap(disp);
+		return disp->ops->swap(disp);
 	return 0;
 }
 
