@@ -477,6 +477,19 @@ static int drm3d_display_blit(struct display *disp, const uint32_t *pixels, unsi
 	return 0;
 }
 
+static int drm3d_display_clear(struct display *disp, uint8_t r, uint8_t g, uint8_t b)
+{
+	int ret;
+
+	ret = drm3d_display_use(disp);
+	if (ret)
+		return ret;
+
+	glClearColor(r / 255.0f, g / 255.0f, b / 255.0f, 1.0f);
+	glClear(GL_COLOR_BUFFER_BIT);
+	return 0;
+}
+
 static const struct display_ops drm_display_ops = {
 	.init = display_init,
 	.destroy = display_destroy,
@@ -486,7 +499,7 @@ static const struct display_ops drm_display_ops = {
 	.is_swapping = drm_is_swapping,
 	.blend = NULL,
 	.blit = drm3d_display_blit,
-	.clear = NULL,
+	.clear = drm3d_display_clear,
 	.set_damage = NULL,
 	.has_damage = NULL,
 	.setup_cursor = drm_display_setup_cursor,
@@ -674,11 +687,21 @@ static int drm3d_video_init(struct video *video, int fd)
 		goto err_cfgs;
 	}
 
+	EGLDisplay prev_disp = eglGetCurrentDisplay();
+	EGLSurface prev_draw = eglGetCurrentSurface(EGL_DRAW);
+	EGLSurface prev_read = eglGetCurrentSurface(EGL_READ);
+	EGLContext prev_ctx = eglGetCurrentContext();
+
 	if (!eglMakeCurrent(v3d->disp, EGL_NO_SURFACE, EGL_NO_SURFACE, v3d->ctx)) {
 		log_err("cannot activate surfaceless EGL context");
 		ret = -EFAULT;
 		goto err_ctx;
 	}
+
+	if (prev_disp != EGL_NO_DISPLAY && prev_ctx != EGL_NO_CONTEXT)
+		eglMakeCurrent(prev_disp, prev_draw, prev_read, prev_ctx);
+	else
+		eglMakeCurrent(v3d->disp, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
 
 	free(cfgs);
 	if (env_clear)
