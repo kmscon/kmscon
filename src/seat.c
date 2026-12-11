@@ -76,7 +76,6 @@ struct kmscon_video {
 	int fd;
 	int fd_id;
 	bool drm;
-	bool awake;
 };
 
 struct kmscon_seat {
