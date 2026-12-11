@@ -3,7 +3,7 @@
 # modules converted from C.
 [package]
 name = "kmscon-rs"
-version = "10.1.2"
+version = "11.0.0-rc.1"
 edition = "2024"
 description = "Rust parts of kmscon, with their C bindings"
 license = "MIT"
