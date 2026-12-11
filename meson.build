@@ -5,7 +5,7 @@
 project(
     'kmscon',
     'c',
-    version: '10.1.2',
+    version: '11.0.0-rc.1',
     license: 'MIT',
     # meson 0.58: f-string
     # meson 0.62: dependency libdl

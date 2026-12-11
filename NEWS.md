@@ -1,9 +1,10 @@
 = KMSCON Release News =
 
-## CHANGES with the next release
-### Important Notes
-The configuration is rewritten, and the configuration file is now
-`/etc/kmscon/kmscon.toml`, in the TOML format. The old `kmscon.conf` and
+## CHANGES 11.0.0-rc.1
+### Breaking changes
+#### Configuration file
+The configuration parser is rewritten in rust, and the configuration file is
+now `/etc/kmscon/kmscon.toml`, in the TOML format. The old `kmscon.conf` and
 `<seat>.seat.conf` files are no longer read, kmscon only prints a warning if
 they are present. See `kmscon.toml(5)` and `scripts/etc/kmscon.toml.example`
 to convert your configuration.
@@ -19,9 +20,10 @@ to convert your configuration.
 * The settings of a VT are in `[vt.<number>]` tables, like `[vt.2]` for
   `/dev/tty2`, and the settings of a seat without VTs are in `[seat.<name>]`
   tables, in the same file. The old `seat0.seat.conf` applied to all the
-  VTs.
+  VTs is removed.
 * Errors in the file are reported with their line number.
 
+#### Command line
 The command line only keeps a few options: `--help`, `--version`,
 `--verbose`, `--debug`, `--silent`, `--config`, `--vt`, `--switchvt`,
 `--oneshot`, `--issue` and `--login`. All the other settings, like
@@ -30,6 +32,83 @@ The command line only keeps a few options: `--help`, `--version`,
 configuration file instead of its directory.
 
 The test tools `test_input`, `test_vt` and `test_output` are removed.
+
+#### Pango
+The Pango text rendering has been removed. Use the freetype plugin instead.
+
+#### Libtsm
+Kmscon doesn't depends on the external libtsm.so anymore. Libtsm has been
+converted to rust, and is now in src/tsm.
+
+#### Rust
+Some parts (libtsm, issue parsing, font blocks characters, config and command line parsing) of kmscon have been converted to rust, so you need a rust compiler, and a few rust crates to compile kmscon.
+
+### New features
+#### Lockscreen
+Kmscon now has lockscreen support. So hitting `Logo` + `L` will lock the current terminal.
+You can also set a timeout in kmscon.toml, so the terminal is automatically locked after a certain amount of inactivity. It's compatible with systemd's loginctl, so you can also use `loginctl lock-session` to lock the terminal.
+
+#### Per VT configuration
+The new kmscon.toml file can be used to configure each VT separately, so you can set different font/colors for tty1 and tty2.
+
+#### Software cursor
+The mouse cursor is now the same if the display supports hardware cursor plane or not.
+
+#### Systemd-ask-password integration.
+The systemd-ask-password integration allows kmscon to prompt the user for a password using systemd's ask-password service. This is mainly used for LUKS password at boot.
+
+### Changes
+
+* Feature: lockscreen support by @Knarfesque in https://github.com/kmscon/kmscon/pull/597
+* render: make struct kmscon_text internal by @kdj0c in https://github.com/kmscon/kmscon/pull/622
+* Drop use of libdir for /usr/lib/pam.d/ by @Vogtinator in https://github.com/kmscon/kmscon/pull/623
+* Convert libtsm to rust, and link it statically with kmscon by @kdj0c in https://github.com/kmscon/kmscon/pull/612
+* render: rename kmscon_text* to render* by @kdj0c in https://github.com/kmscon/kmscon/pull/629
+* tsm: remove the Cell width field by @kdj0c in https://github.com/kmscon/kmscon/pull/630
+* shl: dlist: return NULL from dlist_first/last() on an empty list by @kdj0c in https://github.com/kmscon/kmscon/pull/631
+* Refactor the opengl renderer by @kdj0c in https://github.com/kmscon/kmscon/pull/633
+* config: Add --fbcon-compat to enable fbcon shortcuts for VT switching. by @kdj0c in https://github.com/kmscon/kmscon/pull/636
+* Systemd ask password by @kdj0c in https://github.com/kmscon/kmscon/pull/627
+* Convert /etc/issue parsing to rust by @kdj0c in https://github.com/kmscon/kmscon/pull/637
+* Emit unknown issue escapes as-is by @ISSOtm in https://github.com/kmscon/kmscon/pull/642
+* input: Don't use refcount for awake by @kdj0c in https://github.com/kmscon/kmscon/pull/639
+* drm: avoid assigning the same plane to multiple displays by @emirb in https://github.com/kmscon/kmscon/pull/641
+* Add support for more box-drawing, diagonal and double line characters by @wvhulle in https://github.com/kmscon/kmscon/pull/646
+* freetype: disable fontconfig home cache by @kdj0c in https://github.com/kmscon/kmscon/pull/649
+* tsm: keep mouse tracking, motion and encoding modes independent by @kdj0c in https://github.com/kmscon/kmscon/pull/645
+* monitor: pick up DRM cards from kernel uevents when no GPU is left by @wvhulle in https://github.com/kmscon/kmscon/pull/647
+* docs: add openSUSE to setup instructions by @Avinesh in https://github.com/kmscon/kmscon/pull/652
+* Cursor refactor by @kdj0c in https://github.com/kmscon/kmscon/pull/651
+* drm3d: disable mesa shader cache by @kdj0c in https://github.com/kmscon/kmscon/pull/654
+* Convert logger to rust, so it can now be called from rust and from C by @kdj0c in https://github.com/kmscon/kmscon/pull/653
+* Drm3d cleanup by @kdj0c in https://github.com/kmscon/kmscon/pull/656
+* font: convert the block elements to Rust by @kdj0c in https://github.com/kmscon/kmscon/pull/655
+* Use toml format for kmscon configuration. by @kdj0c in https://github.com/kmscon/kmscon/pull/659
+* drm: don't drop a frame when the atomic page flip is busy by @hegjon in https://github.com/kmscon/kmscon/pull/644
+* input: handle natural scrolling in input_pointer.c by @kdj0c in https://github.com/kmscon/kmscon/pull/660
+* add swap_buttons config option for left-handed mouse support by @warrenc5 in https://github.com/kmscon/kmscon/pull/658
+* font: remove the deprecated pango font backend by @kdj0c in https://github.com/kmscon/kmscon/pull/661
+* drm3d, seat, render: fix multi-GPU EGL context handling and display_clear by @Mshmaitelly in https://github.com/kmscon/kmscon/pull/662
+* A few cleanup in seat.c by @kdj0c in https://github.com/kmscon/kmscon/pull/663
+* build: reduce the kmscon binary size by @kdj0c in https://github.com/kmscon/kmscon/pull/664
+* fix(drm): skip drmSetMaster when the fd is already master by @AshAmetrine in https://github.com/kmscon/kmscon/pull/666
+* video/drm: check for error when dropping drm master by @1ace in https://github.com/kmscon/kmscon/pull/667
+* fix(vt): resume libseat sessions without an explicit VT by @AshAmetrine in https://github.com/kmscon/kmscon/pull/668
+* ask-password: fix systemd service and dracut script by @kdj0c in https://github.com/kmscon/kmscon/pull/665
+* tsm: disable lto for doctest by @kdj0c in https://github.com/kmscon/kmscon/pull/670
+* video/drm: skip non-desktop connectors by @rtylerdavis in https://github.com/kmscon/kmscon/pull/671
+
+### New Contributors
+* @Knarfesque made their first contribution in https://github.com/kmscon/kmscon/pull/597
+* @ISSOtm made their first contribution in https://github.com/kmscon/kmscon/pull/642
+* @emirb made their first contribution in https://github.com/kmscon/kmscon/pull/641
+* @wvhulle made their first contribution in https://github.com/kmscon/kmscon/pull/646
+* @Avinesh made their first contribution in https://github.com/kmscon/kmscon/pull/652
+* @hegjon made their first contribution in https://github.com/kmscon/kmscon/pull/644
+* @warrenc5 made their first contribution in https://github.com/kmscon/kmscon/pull/658
+* @Mshmaitelly made their first contribution in https://github.com/kmscon/kmscon/pull/662
+* @AshAmetrine made their first contribution in https://github.com/kmscon/kmscon/pull/666
+* @rtylerdavis made their first contribution in https://github.com/kmscon/kmscon/pull/671
 
 ## CHANGES with 10.1.2
 ### Important Notes
