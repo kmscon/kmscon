@@ -110,7 +110,7 @@ struct kmscon_seat {
 const char be_drm3d[] = "drm3d";
 const char be_drm2d[] = "drm2d";
 const char be_fbdev[] = "fbdev";
-static int seat_video_init(struct kmscon_video *vid);
+static int seat_video_init(struct kmscon_video *vid, bool wake);
 static int kmscon_seat_add_video(struct kmscon_seat *seat, enum uterm_monitor_dev_type type,
 				 enum uterm_monitor_dev_flag flags, const char *node,
 				 const char *pathname, struct uterm_monitor_dev *udev);
@@ -173,10 +173,11 @@ static int seat_go_foreground(struct kmscon_seat *seat)
 	dlist_for_each_entry_safe(vid, tmp, &seat->videos, list)
 	{
 		if (!vid->video) {
-			ret = seat_video_init(vid);
+			ret = seat_video_init(vid, false);
 			if (ret) {
 				uterm_monitor_set_dev_data(vid->udev, NULL);
 				dlist_unlink(&vid->list);
+				free(vid->pathname);
 				free(vid->node);
 				free(vid);
 			}
@@ -185,8 +186,12 @@ static int seat_go_foreground(struct kmscon_seat *seat)
 
 	dlist_for_each_entry(vid, &seat->videos, list)
 	{
-		if (!vid->awake)
-			video_wake_up(vid->video);
+		if (!video_is_awake(vid->video)) {
+			ret = video_wake_up(vid->video);
+			if (ret)
+				log_error("cannot wake up video device %s on seat %s: %d",
+					  vid->node, seat->name, ret);
+		}
 	}
 
 	dlist_for_each_entry(d, &seat->displays, list)
@@ -902,7 +907,7 @@ static struct video_cb seat_video_cb = {
 	.remove_disp = seat_remove_display,
 };
 
-static int seat_video_init(struct kmscon_video *vid)
+static int seat_video_init(struct kmscon_video *vid, bool wake)
 {
 	struct kmscon_seat *seat = vid->seat;
 	const char *backend;
@@ -938,15 +943,18 @@ static int seat_video_init(struct kmscon_video *vid)
 			  ret);
 		goto err_close;
 	}
-	ret = video_wake_up(vid->video);
-	if (ret) {
-		log_error("cannot wake up video device %s on seat %s: %d", vid->node, seat->name,
-			  ret);
-		goto err_vid;
+	if (wake) {
+		ret = video_wake_up(vid->video);
+		if (ret) {
+			log_error("cannot wake up video device %s on seat %s: %d", vid->node,
+				  seat->name, ret);
+			goto err_vid;
+		}
 	}
 	return 0;
 err_vid:
 	video_unref(vid->video);
+	vid->video = NULL;
 err_close:
 	uterm_vt_close_device(seat->vt, vid->fd, vid->fd_id);
 	return ret;
@@ -984,7 +992,7 @@ static int kmscon_seat_add_video(struct kmscon_seat *seat, enum uterm_monitor_de
 	uterm_monitor_set_dev_data(udev, vid);
 
 	if (seat->awake) {
-		ret = seat_video_init(vid);
+		ret = seat_video_init(vid, true);
 		if (ret)
 			goto err_node;
 	}
