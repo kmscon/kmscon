@@ -127,31 +127,26 @@ static void activate_display(struct kmscon_display *d)
 	struct kmscon_session *s;
 	struct kmscon_seat *seat = d->seat;
 
-	if (d->activated || !d->seat->awake || !d->seat->foreground)
+	if (d->activated || !d->seat->awake || !d->seat->foreground ||
+	    display_get_state(d->disp) != DISPLAY_ACTIVE)
 		return;
 
-	/* TODO: We use the current KMS mode for new displays to avoid modesetting
-	 * unless the user specifies not to, in which case we use the default mode,
-	 * but we should also allow the user to specify different modes in the
-	 * configuration files. */
-	if (display_get_state(d->disp) == DISPLAY_ACTIVE) {
-		d->activated = true;
+	d->activated = true;
 
-		ret = display_set_dpms(d->disp, DPMS_ON);
-		if (ret)
-			log_warning("cannot set DPMS state to ON for display [%s]: %d",
-				    display_name(d->disp), ret);
+	ret = display_set_dpms(d->disp, DPMS_ON);
+	if (ret)
+		log_warning("cannot set DPMS state to ON for display [%s]: %d",
+			    display_name(d->disp), ret);
 
-		/* Reset DPMS timer when display becomes active */
-		seat_dpms_reset_timer(seat);
+	/* Reset DPMS timer when display becomes active */
+	seat_dpms_reset_timer(seat);
 
-		dlist_for_each_entry_safe(s, tmp, &seat->sessions, list)
-		{
-			terminal_add_display(s->term, d->disp);
-		}
-		if (seat->current_sess)
-			terminal_activate(seat->current_sess->term);
+	dlist_for_each_entry_safe(s, tmp, &seat->sessions, list)
+	{
+		terminal_add_display(s->term, d->disp);
 	}
+	if (seat->current_sess)
+		terminal_activate(seat->current_sess->term);
 }
 
 static int seat_go_foreground(struct kmscon_seat *seat)
