@@ -15,6 +15,7 @@ project(
         'werror=true',
         'buildtype=debugoptimized',
         'b_ndebug=if-release',
+        'b_lto=true',
         'c_std=gnu99',
     ],
 )
