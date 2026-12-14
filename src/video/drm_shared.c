@@ -1689,7 +1689,11 @@ int drm_video_poll(struct video *video)
 
 	video->flags |= VIDEO_HOTPLUG;
 	ret = drm_video_hotplug(video, false, false);
-	if (ret)
+	/* If there are no display attached to this GPU, retry after a short time,
+	 * This workaround an issue, when kmscon is started, and the transition from simpledrm
+	 * to i915 occurs.
+	 */
+	if (ret || dlist_empty(&video->displays))
 		drm_video_arm_vt_timer(video);
 	return ret;
 }
