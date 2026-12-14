@@ -1274,21 +1274,19 @@ static int set_drm_master(struct drm_video *vdrm)
 {
 	int ret;
 
-	if (vdrm->master)
+	if (drmIsMaster(vdrm->fd))
 		return 0;
 
 	ret = drmSetMaster(vdrm->fd);
 	if (ret)
 		log_err("Cannot set drm master for %s (Error %d)", vdrm->name, ret);
-	else
-		vdrm->master = true;
 	return ret;
 }
 
 static void drop_drm_master(struct drm_video *vdrm)
 {
-	drmDropMaster(vdrm->fd);
-	vdrm->master = false;
+	if (drmIsMaster(vdrm->fd))
+		drmDropMaster(vdrm->fd);
 }
 
 int drm_video_init(struct video *video, int fd, const struct display_ops *display_ops,
@@ -1621,7 +1619,7 @@ void drm_video_sleep(struct video *video)
 	struct display *disp;
 	drmModeAtomicReq *req;
 
-	if (vdrm->master && !vdrm->legacy) {
+	if (!dlist_empty(&video->displays) && !vdrm->legacy) {
 		dlist_for_each_entry(disp, &video->displays, list)
 		{
 			drm_display_wait_pflip(disp);

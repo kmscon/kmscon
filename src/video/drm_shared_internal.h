@@ -121,7 +121,6 @@ struct drm_video {
 	struct ev_timer *vt_timer;
 	uint32_t vt_timeout_retries;
 	bool legacy;
-	bool master;
 	bool cursor_hotspot;
 	const struct display_ops *display_ops;
 };
