@@ -48,6 +48,8 @@ struct uterm_vt_libseat {
 	struct libseat *libseat;
 	struct ev_fd *libseat_efd;
 
+	bool destroying;
+
 	/* The following only if real VT are used */
 	int tty_fd;
 	int tty_num;
@@ -194,8 +196,8 @@ static void vt_libseat_enable(struct libseat *libseat, void *data)
 
 	log_debug("libseat: seat enabled");
 
-	/* the tty may already be gone if this event fires during teardown */
-	if (vt->tty_fd < 0)
+	/* Do not activate the seat if this event fires during teardown */
+	if (vt->destroying)
 		return;
 
 	/*
@@ -290,6 +292,8 @@ static void libseat_idle_activate(struct ev_eloop *eloop, void *unused, void *da
 static void vt_libseat_destroy(struct uterm_vt *base)
 {
 	struct uterm_vt_libseat *vt = to_libseat(base);
+
+	vt->destroying = true;
 
 	if (vt->wait_active) {
 		ev_eloop_unregister_signal_cb(vt->base.eloop, SIGUSR1, vt_sig_enter, vt);
