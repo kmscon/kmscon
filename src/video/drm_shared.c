@@ -1328,7 +1328,8 @@ static int set_drm_master(struct drm_video *vdrm)
 static void drop_drm_master(struct drm_video *vdrm)
 {
 	if (drmIsMaster(vdrm->fd))
-		drmDropMaster(vdrm->fd);
+		if (drmDropMaster(vdrm->fd))
+			log_err("Cannot drop drm master for %s (Error %m)", vdrm->name);
 }
 
 int drm_video_init(struct video *video, int fd, const struct display_ops *display_ops,
