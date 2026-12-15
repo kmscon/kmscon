@@ -3,7 +3,7 @@
 # using the Rust API, so they link the library as an rlib (kmscon_rs_rlib).
 # (The #[cfg(test)] unit tests are run by the kmscon_rs test, see
 # src/meson.build.)
-rust.doctest('tsm_doc', kmscon_rs_rlib)
+rust.doctest('tsm_doc', kmscon_rs_rlib, rust_args: ['-Clto=off'])
 
 foreach name, src : {
     'golden': 'golden/main.rs',
