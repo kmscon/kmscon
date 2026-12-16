@@ -822,6 +822,31 @@ static int drm_get_dpms(int fd, drmModeConnector *conn)
 	return DPMS_UNKNOWN;
 }
 
+/*
+ * Displays the kernel marks as "non-desktop", like VR headsets, are driven by
+ * one program through a DRM lease. The kernel's own console skips them too.
+ */
+static bool is_non_desktop(int fd, drmModeConnector *conn)
+{
+	int i;
+	bool ret;
+	drmModePropertyRes *prop;
+
+	for (i = 0; i < conn->count_props; ++i) {
+		prop = drmModeGetProperty(fd, conn->props[i]);
+		if (!prop)
+			continue;
+
+		if (!strcmp(prop->name, "non-desktop")) {
+			ret = conn->prop_values[i] != 0;
+			drmModeFreeProperty(prop);
+			return ret;
+		}
+		drmModeFreeProperty(prop);
+	}
+	return false;
+}
+
 int drm_display_set_dpms(struct display *disp, enum display_dpms dpms)
 {
 	int set;
@@ -1575,6 +1600,11 @@ int drm_video_hotplug(struct video *video, bool read_dpms, bool modeset)
 		if (!conn)
 			continue;
 		if (conn->connection != DRM_MODE_CONNECTED || conn->count_modes == 0) {
+			drmModeFreeConnector(conn);
+			continue;
+		}
+		if (is_non_desktop(vdrm->fd, conn)) {
+			log_debug("ignoring non-desktop connector %u", conn->connector_id);
 			drmModeFreeConnector(conn);
 			continue;
 		}
