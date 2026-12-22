@@ -457,13 +457,14 @@ static struct gl_glyph *find_glyph(struct render *rdr, const struct tsm_cell *ce
 	struct kmscon_font *font = rdr->font;
 	unsigned int slot, x, y;
 	struct kmscon_glyph *glyph;
-	struct kmscon_font_attr attr;
+	struct kmscon_font_attr attr = {0};
 	uint32_t ch = cell->ch ? cell->ch : ' ';
 	uint64_t id;
 
 	attr.underline = !!(cell->attr & TSM_ATTR_UNDERLINE);
 	attr.italic = !!(cell->attr & TSM_ATTR_ITALIC);
 	attr.bold = !!(cell->attr & TSM_ATTR_BOLD);
+	attr.vbar = !!(cell->attr & RENDER_ATTR_VBAR_CURSOR);
 
 	if ((cell->attr & TSM_ATTR_BLINK) && rdr->blinking)
 		ch = ' ';
@@ -608,7 +609,8 @@ static int gltex_draw_cell(struct render *rdr, const struct tsm_cell *cell, unsi
 	struct gltex *gt = rdr->data;
 	struct gl_glyph *glglyph;
 
-	if (posx && gt->previous_overflow && (cell->ch == 0 || cell->ch == ' ')) {
+	if (posx && gt->previous_overflow && (cell->ch == 0 || cell->ch == ' ') &&
+	    !(cell->attr & RENDER_ATTR_VBAR_CURSOR)) {
 		gt->previous_overflow = false;
 		return 0;
 	}
