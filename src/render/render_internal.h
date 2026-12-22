@@ -62,6 +62,9 @@ struct render {
 	int32_t pointer_y;
 };
 
+/* Internal cell attribute flag (TSM_ATTR_* uses bits 0x01..0x40) */
+#define RENDER_ATTR_VBAR_CURSOR 0x80
+
 struct render_cursor {
 	struct tsm_cell cell;
 	unsigned int x;

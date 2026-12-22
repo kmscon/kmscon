@@ -301,26 +301,43 @@ static struct kmscon_glyph *blocks_render(struct kmscon_font *font, uint32_t ch)
  *
  * Returns: a new allocated glyph object on success, NULL on failure
  */
+static void draw_vbar(struct kmscon_glyph *glyph, unsigned int cell_width)
+{
+	unsigned int bar_w = (cell_width + 4) / 8;
+	unsigned int x, y;
+
+	if (!bar_w)
+		bar_w = 1;
+	if (bar_w > glyph->buf.width)
+		bar_w = glyph->buf.width;
+
+	for (y = 0; y < glyph->buf.height; y++)
+		for (x = 0; x < bar_w; x++)
+			glyph->buf.data[y * glyph->buf.width + x] = 0xff;
+}
+
 SHL_EXPORT
 struct kmscon_glyph *kmscon_font_render(struct kmscon_font *font, struct kmscon_font_attr *attr,
 					uint32_t ch)
 {
-	struct kmscon_glyph *glyph;
+	struct kmscon_glyph *glyph = NULL;
 
 	if (!font)
 		return NULL;
 
-	if (kmscon_font_blocks_has_glyph(ch)) {
+	if (kmscon_font_blocks_has_glyph(ch))
 		glyph = blocks_render(font, ch);
-		if (glyph)
-			return glyph;
-	}
 
-	glyph = font->ops->render(font, attr, ch);
+	if (!glyph)
+		glyph = font->ops->render(font, attr, ch);
 	if (!glyph)
 		glyph = font->ops->render(font, attr, FONT_REPLACEMENT_CHAR);
 	if (!glyph)
 		glyph = font->ops->render(font, attr, '?');
+
+	if (glyph && attr && attr->vbar)
+		draw_vbar(glyph, font->width);
+
 	return glyph;
 }
 
