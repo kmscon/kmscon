@@ -272,13 +272,15 @@ static int get_session_by_pid(struct kmscon_dbus *dbus, pid_t pid, char **path)
 	return *path ? 0 : -ENOMEM;
 }
 
-/* Read a numeric session property: Leader (u), or the uid of User ((uo)) */
-static int get_session_uint(struct kmscon_dbus *dbus, const char *path, const char *name,
-			    uint32_t *val)
+/* Read a session property: Leader (u), the uid of User ((uo)), or compare
+ * Class (s) to @str */
+static int get_session_prop(struct kmscon_dbus *dbus, const char *path, const char *name,
+			    uint32_t *val, const char *str)
 {
 	const char *iface = LOGIND_SESSION;
 	DBusMessageIter args, variant, field;
 	DBusMessage *msg, *reply;
+	const char *s;
 	int ret;
 
 	msg = dbus_message_new_method_call(LOGIND_SERVICE, path, DBUS_INTERFACE_PROPERTIES, "Get");
@@ -305,6 +307,10 @@ static int get_session_uint(struct kmscon_dbus *dbus, const char *path, const ch
 		if (dbus_message_iter_get_arg_type(&variant) == DBUS_TYPE_UINT32) {
 			dbus_message_iter_get_basic(&variant, val);
 			ret = 0;
+		} else if (str && dbus_message_iter_get_arg_type(&variant) == DBUS_TYPE_STRING) {
+			dbus_message_iter_get_basic(&variant, &s);
+			*val = !strcmp(s, str);
+			ret = 0;
 		}
 	}
 	dbus_message_unref(reply);
@@ -321,7 +327,7 @@ static int get_led_session(struct kmscon_dbus *dbus, pid_t leader, char **path)
 	if (ret)
 		return ret;
 
-	ret = get_session_uint(dbus, *path, "Leader", &val);
+	ret = get_session_prop(dbus, *path, "Leader", &val, NULL);
 	if (!ret && val != (uint32_t)leader)
 		ret = -ENOENT;
 	if (ret) {
@@ -331,28 +337,37 @@ static int get_led_session(struct kmscon_dbus *dbus, pid_t leader, char **path)
 	return ret;
 }
 
-/* The owner of the logind session led by @leader. Returns -ENOENT if there is
- * none, and -ENOTCONN if logind is not available. */
-int kmscon_dbus_get_session_owner(struct kmscon_dbus *dbus, pid_t leader, uid_t *uid)
+/* The logind session of @pid. Returns -ENOENT if there is none, and -ENOTCONN
+ * if logind is not available. */
+int kmscon_dbus_get_session(struct kmscon_dbus *dbus, pid_t pid,
+			    struct kmscon_dbus_session *session)
 {
-	uint32_t val;
+	uint32_t leader, uid, greeter;
 	char *path;
 	int ret;
 
 	if (!dbus)
 		return -ENOTCONN;
-	if (leader <= 0 || !uid)
-		return -EINVAL;
+	if (pid <= 0 || !session)
+		return -ENOENT;
 
-	ret = get_led_session(dbus, leader, &path);
+	ret = get_session_by_pid(dbus, pid, &path);
 	if (ret)
 		return ret;
 
-	ret = get_session_uint(dbus, path, "User", &val);
+	ret = get_session_prop(dbus, path, "Leader", &leader, NULL);
 	if (!ret)
-		*uid = val;
+		ret = get_session_prop(dbus, path, "User", &uid, NULL);
+	if (!ret)
+		ret = get_session_prop(dbus, path, "Class", &greeter, "greeter");
 	free(path);
-	return ret;
+	if (ret)
+		return ret;
+
+	session->leader = leader;
+	session->uid = uid;
+	session->greeter = greeter;
+	return 0;
 }
 
 void kmscon_dbus_set_locked_hint(struct kmscon_dbus *dbus, pid_t leader, bool locked)
@@ -467,7 +482,7 @@ static void handle_lock(struct kmscon_dbus *dbus, DBusMessage *msg, bool lock)
 		return;
 
 	/* logind signals every session: those of other programs are not ours */
-	if (get_session_uint(dbus, path, "Leader", &leader))
+	if (get_session_prop(dbus, path, "Leader", &leader, NULL))
 		return;
 
 	log_debug("logind %s request for session %s (leader %u)", lock ? "lock" : "unlock", path,

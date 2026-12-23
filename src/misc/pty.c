@@ -628,6 +628,15 @@ pid_t kmscon_pty_get_pid(struct kmscon_pty *pty)
 	return pty->child;
 }
 
+/* The process that has the pty as controlling tty, it can differ from the child */
+pid_t kmscon_pty_get_sid(struct kmscon_pty *pty)
+{
+	if (!pty || !pty_is_open(pty))
+		return 0;
+
+	return tcgetsid(pty->fd);
+}
+
 /* The owner of the slave side, which login(1) gives to the user. The master
  * fd can't be used: it is /dev/ptmx, always owned by root. */
 int kmscon_pty_get_uid(struct kmscon_pty *pty, uid_t *uid)

@@ -1087,7 +1087,7 @@ void kmscon_seat_lock_session(struct kmscon_seat *seat, pid_t leader, bool lock)
 
 	dlist_for_each_entry(sess, &seat->sessions, list)
 	{
-		if (terminal_get_pid(sess->term) != leader)
+		if (terminal_get_leader(sess->term) != leader)
 			continue;
 		if (lock)
 			terminal_lock(sess->term);
