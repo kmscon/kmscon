@@ -157,6 +157,20 @@ int uterm_vt_deactivate(struct uterm_vt *vt)
 }
 
 SHL_EXPORT
+bool uterm_vt_can_release(struct uterm_vt *vt)
+{
+	return vt && vt->ops->release;
+}
+
+/* All the devices must be closed first */
+SHL_EXPORT
+void uterm_vt_release(struct uterm_vt *vt)
+{
+	if (uterm_vt_can_release(vt))
+		vt->ops->release(vt);
+}
+
+SHL_EXPORT
 int uterm_vt_restore(struct uterm_vt *vt)
 {
 	if (!vt)

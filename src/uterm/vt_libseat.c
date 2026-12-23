@@ -345,6 +345,35 @@ static int vt_libseat_deactivate(struct uterm_vt *base)
 	return 0;
 }
 
+/* A seat has a single client: leave it to the program started from kmscon */
+static void vt_libseat_release(struct uterm_vt *base)
+{
+	struct uterm_vt_libseat *vt = to_libseat(base);
+
+	if (!vt->libseat)
+		return;
+
+	vt->base.active = false;
+	ev_eloop_rm_fd(vt->libseat_efd);
+	vt->libseat_efd = NULL;
+	libseat_close_seat(vt->libseat);
+	vt->libseat = NULL;
+}
+
+/* Returns -EINPROGRESS if the seat will be enabled later, with our VT */
+static int vt_libseat_restore(struct uterm_vt *base)
+{
+	struct uterm_vt_libseat *vt = to_libseat(base);
+
+	if (!vt->libseat) {
+		if (seat_connect(vt) || !vt->libseat)
+			return -EAGAIN;
+		if (libseat_dispatch(vt->libseat, 0) < 0)
+			log_warning("libseat dispatch failed: %m");
+	}
+	return vt->base.active ? 0 : -EINPROGRESS;
+}
+
 static void vt_libseat_bell(struct uterm_vt *base)
 {
 	struct uterm_vt_libseat *vt = to_libseat(base);
@@ -429,6 +458,8 @@ static const struct uterm_vt_ops vt_libseat_ops = {
 	.destroy = vt_libseat_destroy,
 	.activate = vt_libseat_activate,
 	.deactivate = vt_libseat_deactivate,
+	.release = vt_libseat_release,
+	.restore = vt_libseat_restore,
 	.bell = vt_libseat_bell,
 	.get_num = vt_libseat_get_num,
 	.get_name = vt_libseat_get_name,
