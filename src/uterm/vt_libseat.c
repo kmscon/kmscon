@@ -359,7 +359,9 @@ static void vt_libseat_bell(struct uterm_vt *base)
 static unsigned int vt_libseat_get_num(struct uterm_vt *base)
 {
 	struct uterm_vt_libseat *vt = to_libseat(base);
-	return vt->tty_num;
+
+	/* Without --vt, the number is only for the VT shortcuts */
+	return vt->tty_fd < 0 ? 0 : vt->tty_num;
 }
 
 static const char *vt_libseat_get_name(struct uterm_vt *base)
@@ -493,12 +495,15 @@ static void vt_libseat_input(struct input *input, struct input_key_event *ev, vo
 		id = keysym - XKB_KEY_XF86Switch_VT_1 + 1;
 	}
 
-	if (!id || id == vt->tty_num || vt->wait_active)
+	if (id <= 0 || id == vt->tty_num || vt->wait_active)
 		return;
 
 	log_debug("switching to VT %d via libseat", id);
 	vt_cb_deactivate(&vt->base, false);
-	libseat_switch_session(vt->libseat, id);
+	if (libseat_switch_session(vt->libseat, id) < 0) {
+		log_warning("cannot switch to VT %d: %m", id);
+		vt_cb_activate(&vt->base);
+	}
 }
 
 static int vt_libseat_open(const char *node, int *fd_id, void *data)
@@ -545,6 +550,7 @@ struct uterm_vt *uterm_vt_libseat_new(struct ev_eloop *eloop, struct input *inpu
 				      const char *vt_name)
 {
 	struct uterm_vt_libseat *vt;
+	const char *vtnr;
 	int ret;
 
 	vt = calloc(1, sizeof(*vt));
@@ -566,6 +572,11 @@ struct uterm_vt *uterm_vt_libseat_new(struct ev_eloop *eloop, struct input *inpu
 				vt->wait_active = false;
 			}
 		}
+	} else {
+		/* Set by pam_systemd or the login manager */
+		vtnr = getenv("XDG_VTNR");
+		if (vtnr)
+			vt->tty_num = atoi(vtnr);
 	}
 	libseat_set_log_handler(log_libseat);
 	libseat_set_log_level(LIBSEAT_LOG_LEVEL_INFO);
