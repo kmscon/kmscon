@@ -42,11 +42,17 @@
 
 #define LOG_SUBSYSTEM "libseat"
 
+#define RETRY_NS 500000000
+
 struct uterm_vt_libseat {
 	struct uterm_vt base;
 
 	struct libseat *libseat;
 	struct ev_fd *libseat_efd;
+	const char *backend;
+
+	/* Set while we wait to get the seat back */
+	struct ev_timer *retry_timer;
 
 	bool destroying;
 
@@ -237,9 +243,58 @@ static const struct libseat_seat_listener libseat_listener = {
 	.disable_seat = vt_libseat_disable,
 };
 
+/*
+ * Like libseat_open_seat(), but always go back to the same backend. If the seat
+ * is in use, libseat falls back to another one, which never gets enabled.
+ */
+static struct libseat *open_backend(struct uterm_vt_libseat *vt)
+{
+	static const char *const names[] = {"seatd", "logind", "builtin"};
+	struct libseat *libseat = NULL;
+	int err = ENOSYS;
+
+	if (getenv("LIBSEAT_BACKEND"))
+		return libseat_open_seat(&libseat_listener, vt);
+
+	for (size_t i = 0; !libseat && i < sizeof(names) / sizeof(names[0]); i++) {
+		if (vt->backend && vt->backend != names[i])
+			continue;
+
+		setenv("LIBSEAT_BACKEND", names[i], 1);
+		libseat = libseat_open_seat(&libseat_listener, vt);
+		if (libseat)
+			vt->backend = names[i];
+		else if (vt->backend)
+			err = errno;
+		unsetenv("LIBSEAT_BACKEND");
+	}
+	errno = err;
+	return libseat;
+}
+
+static int seat_open(struct uterm_vt_libseat *vt)
+{
+	int ret;
+
+	vt->libseat = open_backend(vt);
+	if (!vt->libseat)
+		return -errno;
+
+	ret = ev_eloop_new_fd(vt->base.eloop, &vt->libseat_efd, libseat_get_fd(vt->libseat),
+			      EV_READABLE, vt_libseat_event, vt);
+	if (ret) {
+		log_error("cannot register libseat fd with eloop: %d", ret);
+		libseat_close_seat(vt->libseat);
+		vt->libseat = NULL;
+		return ret;
+	}
+
+	log_notice("libseat seat opened successfully");
+	return 0;
+}
+
 static int seat_connect(struct uterm_vt_libseat *vt)
 {
-	int libseat_fd;
 	int ret;
 
 	if (vt->libseat)
@@ -251,34 +306,16 @@ static int seat_connect(struct uterm_vt_libseat *vt)
 	 * briefly.
 	 */
 	for (int attempts = 0; attempts < 50; attempts++) {
-		vt->libseat = libseat_open_seat(&libseat_listener, vt);
-		if (vt->libseat)
+		ret = seat_open(vt);
+		if (ret != -EBUSY && ret != -EBADF)
 			break;
-		if (errno != EBUSY && errno != EBADF) {
-			log_error("cannot open libseat: %m");
-			return -errno;
-		}
 		if (attempts == 0)
 			log_info("seat busy, waiting for previous client to release...");
 		usleep(100000);
 	}
-	if (!vt->libseat) {
-		log_error("cannot open libseat after retries: %m");
-		return -errno;
-	}
-	log_notice("libseat seat opened successfully");
-
-	libseat_fd = libseat_get_fd(vt->libseat);
-	ret = ev_eloop_new_fd(vt->base.eloop, &vt->libseat_efd, libseat_fd, EV_READABLE,
-			      vt_libseat_event, vt);
-	if (ret) {
-		log_error("cannot register libseat fd with eloop: %d", ret);
-		libseat_close_seat(vt->libseat);
-		vt->libseat = NULL;
-		return ret;
-	}
-
-	return 0;
+	if (ret)
+		log_error("cannot open libseat: %s", strerror(-ret));
+	return ret;
 }
 
 static void libseat_idle_activate(struct ev_eloop *eloop, void *unused, void *data)
@@ -302,6 +339,7 @@ static void vt_libseat_destroy(struct uterm_vt *base)
 	ev_eloop_unregister_idle_cb(vt->base.eloop, libseat_idle_activate, vt, EV_NORMAL);
 	input_set_device_ops(vt->base.input, NULL, NULL, NULL);
 
+	ev_eloop_rm_timer(vt->retry_timer);
 	close_tty(vt);
 	if (vt->libseat_efd)
 		ev_eloop_rm_fd(vt->libseat_efd);
@@ -350,6 +388,8 @@ static void vt_libseat_release(struct uterm_vt *base)
 {
 	struct uterm_vt_libseat *vt = to_libseat(base);
 
+	ev_eloop_rm_timer(vt->retry_timer);
+	vt->retry_timer = NULL;
 	if (!vt->libseat)
 		return;
 
@@ -360,16 +400,50 @@ static void vt_libseat_release(struct uterm_vt *base)
 	vt->libseat = NULL;
 }
 
-/* Returns -EINPROGRESS if the seat will be enabled later, with our VT */
+static int seat_reopen(struct uterm_vt_libseat *vt)
+{
+	int ret;
+
+	/* Failing is expected, and can last as long as the program */
+	libseat_set_log_level(LIBSEAT_LOG_LEVEL_SILENT);
+	ret = seat_open(vt);
+	libseat_set_log_level(LIBSEAT_LOG_LEVEL_INFO);
+	if (ret)
+		return ret;
+
+	if (libseat_dispatch(vt->libseat, 0) < 0)
+		log_warning("libseat dispatch failed: %m");
+	return 0;
+}
+
+static void retry_event(struct ev_timer *timer, uint64_t num, void *data)
+{
+	struct uterm_vt_libseat *vt = data;
+
+	if (seat_reopen(vt))
+		return;
+
+	ev_eloop_rm_timer(vt->retry_timer);
+	vt->retry_timer = NULL;
+}
+
+/* Returns -EINPROGRESS if the seat will be enabled later: with our VT, or when
+ * the program leaves it */
 static int vt_libseat_restore(struct uterm_vt *base)
 {
+	const struct itimerspec spec = {{0, RETRY_NS}, {0, RETRY_NS}};
 	struct uterm_vt_libseat *vt = to_libseat(base);
+	int ret;
 
-	if (!vt->libseat) {
-		if (seat_connect(vt) || !vt->libseat)
-			return -EAGAIN;
-		if (libseat_dispatch(vt->libseat, 0) < 0)
-			log_warning("libseat dispatch failed: %m");
+	if (!vt->libseat && !vt->retry_timer) {
+		ret = seat_reopen(vt);
+		if (ret) {
+			log_notice("cannot take the seat back yet (%s), waiting", strerror(-ret));
+			ret = ev_eloop_new_timer(vt->base.eloop, &vt->retry_timer, &spec,
+						 retry_event, vt);
+			if (ret)
+				return ret;
+		}
 	}
 	return vt->base.active ? 0 : -EINPROGRESS;
 }
@@ -482,6 +556,9 @@ static enum log_severity log_level(enum libseat_log_level level)
 
 static void log_libseat(enum libseat_log_level level, const char *fmt, va_list args)
 {
+	/* Not an error, open_backend() tries the next one */
+	if (strstr(fmt, "failed to open seat"))
+		level = LIBSEAT_LOG_LEVEL_INFO;
 	log_submit(log_level(level), "libseat", fmt, args);
 }
 
