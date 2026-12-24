@@ -1254,6 +1254,12 @@ void terminal_activate(struct kmscon_terminal *term)
 	terminal_refresh_displays(term);
 }
 
+void terminal_write(struct kmscon_terminal *term, const char *u8, size_t len)
+{
+	if (term->opened && !term->locker)
+		kmscon_pty_write(term->pty, u8, len);
+}
+
 void terminal_deactivate(struct kmscon_terminal *term)
 {
 	struct screen *scr;

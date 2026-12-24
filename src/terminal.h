@@ -54,6 +54,7 @@ void terminal_rm_display(struct kmscon_terminal *term, struct display *disp);
 void terminal_refresh_displays(struct kmscon_terminal *term);
 void terminal_activate(struct kmscon_terminal *term);
 void terminal_deactivate(struct kmscon_terminal *term);
+void terminal_write(struct kmscon_terminal *term, const char *u8, size_t len);
 void terminal_lock(struct kmscon_terminal *term);
 void terminal_unlock(struct kmscon_terminal *term);
 bool terminal_is_locked(struct kmscon_terminal *term);

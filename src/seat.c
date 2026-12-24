@@ -416,10 +416,19 @@ static void seat_vt_hup(struct uterm_vt *vt, void *data)
 	ev_eloop_exit(seat->eloop);
 }
 
+static void seat_vt_text(struct uterm_vt *vt, const char *u8, size_t len, void *data)
+{
+	struct kmscon_seat *seat = data;
+
+	if (seat->current_sess)
+		terminal_write(seat->current_sess->term, u8, len);
+}
+
 struct uterm_vt_cb seat_vt_cb = {
 	.activate = seat_vt_activate,
 	.deactivate = seat_vt_deactivate,
 	.hup = seat_vt_hup,
+	.text = seat_vt_text,
 };
 
 static void seat_trigger_reboot(struct kmscon_seat *seat)

@@ -33,6 +33,8 @@
 #include <sys/ioctl.h>
 #include <sys/stat.h>
 #include <sys/sysmacros.h>
+#include <termios.h>
+#include <unistd.h>
 #include "shl/eloop.h"
 #include "shl/log.h"
 #include "shl/misc.h"
@@ -53,6 +55,11 @@ struct uterm_vt_libseat {
 
 	/* Set while we wait to get the seat back */
 	struct ev_timer *retry_timer;
+
+	/* The text console behind us, read while we don't have the seat */
+	int console_fd;
+	struct ev_fd *console_efd;
+	struct termios console_attr;
 
 	bool destroying;
 
@@ -124,6 +131,73 @@ static void close_tty(struct uterm_vt_libseat *vt)
 	ioctl(vt->tty_fd, KDSETMODE, KD_TEXT);
 	close(vt->tty_fd);
 	vt->tty_fd = -1;
+}
+
+static void console_event(struct ev_fd *fd, int mask, void *data)
+{
+	struct uterm_vt_libseat *vt = data;
+	char buf[128];
+	ssize_t len;
+
+	len = read(vt->console_fd, buf, sizeof(buf));
+	if (len > 0) {
+		if (vt->base.cb.text)
+			vt->base.cb.text(&vt->base, buf, len, vt->base.data);
+	} else if (len == 0 || (errno != EAGAIN && errno != EINTR)) {
+		ev_eloop_rm_fd(vt->console_efd);
+		vt->console_efd = NULL;
+	}
+}
+
+/*
+ * Without the seat, the kernel sends the keys to the text console again. Pass
+ * them to the program: Ctrl+C there would stop us, not the program.
+ */
+static void console_open(struct uterm_vt_libseat *vt)
+{
+	char path[32] = "/dev/tty";
+	struct termios attr;
+	int fd, mode;
+
+	if (vt->console_fd >= 0)
+		return;
+
+	if (vt->tty_fd >= 0)
+		snprintf(path, sizeof(path), "/dev/tty%d", vt->tty_num);
+
+	fd = open(path, O_RDWR | O_NOCTTY | O_NONBLOCK | O_CLOEXEC);
+	if (fd < 0)
+		return;
+
+	/* A process in the background would get stopped */
+	if (ioctl(fd, KDGETMODE, &mode) || tcgetattr(fd, &vt->console_attr) ||
+	    (vt->tty_fd < 0 && tcgetpgrp(fd) != getpgrp()))
+		goto err_close;
+
+	if (ev_eloop_new_fd(vt->base.eloop, &vt->console_efd, fd, EV_READABLE, console_event, vt))
+		goto err_close;
+
+	attr = vt->console_attr;
+	cfmakeraw(&attr);
+	tcsetattr(fd, TCSANOW, &attr);
+	vt->console_fd = fd;
+	return;
+
+err_close:
+	close(fd);
+}
+
+static void console_close(struct uterm_vt_libseat *vt)
+{
+	if (vt->console_fd < 0)
+		return;
+
+	if (vt->console_efd)
+		ev_eloop_rm_fd(vt->console_efd);
+	vt->console_efd = NULL;
+	tcsetattr(vt->console_fd, TCSAFLUSH, &vt->console_attr);
+	close(vt->console_fd);
+	vt->console_fd = -1;
 }
 
 /*
@@ -340,6 +414,7 @@ static void vt_libseat_destroy(struct uterm_vt *base)
 	input_set_device_ops(vt->base.input, NULL, NULL, NULL);
 
 	ev_eloop_rm_timer(vt->retry_timer);
+	console_close(vt);
 	close_tty(vt);
 	if (vt->libseat_efd)
 		ev_eloop_rm_fd(vt->libseat_efd);
@@ -398,6 +473,7 @@ static void vt_libseat_release(struct uterm_vt *base)
 	vt->libseat_efd = NULL;
 	libseat_close_seat(vt->libseat);
 	vt->libseat = NULL;
+	console_open(vt);
 }
 
 static int seat_reopen(struct uterm_vt_libseat *vt)
@@ -411,6 +487,7 @@ static int seat_reopen(struct uterm_vt_libseat *vt)
 	if (ret)
 		return ret;
 
+	console_close(vt);
 	if (libseat_dispatch(vt->libseat, 0) < 0)
 		log_warning("libseat dispatch failed: %m");
 	return 0;
@@ -668,6 +745,7 @@ struct uterm_vt *uterm_vt_libseat_new(struct ev_eloop *eloop, struct input *inpu
 	vt->base.input = input;
 	vt->base.ops = &vt_libseat_ops;
 	vt->tty_fd = -1;
+	vt->console_fd = -1;
 
 	if (vt_name) {
 		if (open_tty(vt, vt_name) < 0)
