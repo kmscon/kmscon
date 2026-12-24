@@ -58,6 +58,8 @@ void terminal_write(struct kmscon_terminal *term, const char *u8, size_t len);
 void terminal_lock(struct kmscon_terminal *term);
 void terminal_unlock(struct kmscon_terminal *term);
 bool terminal_is_locked(struct kmscon_terminal *term);
+pid_t terminal_get_pid(struct kmscon_terminal *term);
 pid_t terminal_get_leader(struct kmscon_terminal *term);
+void terminal_set_oneshot(struct kmscon_terminal *term);
 
 #endif /* KMSCON_TERMINAL_H */

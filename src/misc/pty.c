@@ -181,6 +181,11 @@ int kmscon_pty_set_conf(struct kmscon_pty *pty, const char *term, const char *co
 	return 0;
 }
 
+void kmscon_pty_set_oneshot(struct kmscon_pty *pty)
+{
+	pty->oneshot = true;
+}
+
 int kmscon_pty_get_fd(struct kmscon_pty *pty)
 {
 	if (!pty)

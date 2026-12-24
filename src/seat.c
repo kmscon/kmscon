@@ -1248,6 +1248,26 @@ static int seat_release(struct kmscon_seat *seat)
 	return 0;
 }
 
+/*
+ * login(1) got a session of its own on our VT, and logind gave it the devices:
+ * go on in that session. We can't outlive it, as logind doesn't come back to
+ * ours when it ends.
+ */
+void kmscon_seat_follow_login(struct kmscon_seat *seat, pid_t leader, const char *id)
+{
+	struct kmscon_session *sess = seat ? seat->current_sess : NULL;
+
+	if (!sess || leader <= 0 || terminal_get_pid(sess->term) != leader)
+		return;
+	if (uterm_vt_set_session(seat->vt, id))
+		return;
+
+	log_info("following login to session %s on seat %s", id, seat->name);
+	terminal_set_oneshot(sess->term);
+	if (sess->foreground && !seat_release(seat))
+		uterm_vt_restore(seat->vt);
+}
+
 int kmscon_session_set_background(struct kmscon_session *sess)
 {
 	struct kmscon_seat *seat;

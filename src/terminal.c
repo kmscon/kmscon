@@ -1443,6 +1443,16 @@ bool terminal_is_locked(struct kmscon_terminal *term)
 	return term && term->locker;
 }
 
+pid_t terminal_get_pid(struct kmscon_terminal *term)
+{
+	return term ? kmscon_pty_get_pid(term->pty) : 0;
+}
+
+void terminal_set_oneshot(struct kmscon_terminal *term)
+{
+	kmscon_pty_set_oneshot(term->pty);
+}
+
 pid_t terminal_get_leader(struct kmscon_terminal *term)
 {
 	struct kmscon_dbus_session session;

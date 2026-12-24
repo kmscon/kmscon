@@ -525,6 +525,22 @@ static int vt_libseat_restore(struct uterm_vt *base)
 	return vt->base.active ? 0 : -EINPROGRESS;
 }
 
+static int vt_libseat_set_session(struct uterm_vt *base, const char *id)
+{
+	struct uterm_vt_libseat *vt = to_libseat(base);
+	const char *backend = getenv("LIBSEAT_BACKEND");
+	const char *current = getenv("XDG_SESSION_ID");
+
+	if (!backend)
+		backend = vt->backend;
+	if (!backend || strcmp(backend, "logind"))
+		return -EINVAL;
+	if (current && !strcmp(current, id))
+		return -EALREADY;
+
+	return setenv("XDG_SESSION_ID", id, 1) ? -errno : 0;
+}
+
 static void vt_libseat_bell(struct uterm_vt *base)
 {
 	struct uterm_vt_libseat *vt = to_libseat(base);
@@ -611,6 +627,7 @@ static const struct uterm_vt_ops vt_libseat_ops = {
 	.deactivate = vt_libseat_deactivate,
 	.release = vt_libseat_release,
 	.restore = vt_libseat_restore,
+	.set_session = vt_libseat_set_session,
 	.bell = vt_libseat_bell,
 	.get_num = vt_libseat_get_num,
 	.get_name = vt_libseat_get_name,

@@ -182,6 +182,16 @@ int uterm_vt_restore(struct uterm_vt *vt)
 	return 0;
 }
 
+/* The logind session to take the seat from, after uterm_vt_release() */
+SHL_EXPORT
+int uterm_vt_set_session(struct uterm_vt *vt, const char *id)
+{
+	if (!vt || !vt->ops->set_session)
+		return -EINVAL;
+
+	return vt->ops->set_session(vt, id);
+}
+
 SHL_EXPORT
 void uterm_vt_retry(struct uterm_vt *vt)
 {
