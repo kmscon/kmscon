@@ -416,10 +416,19 @@ static void seat_vt_hup(struct uterm_vt *vt, void *data)
 	ev_eloop_exit(seat->eloop);
 }
 
+static void seat_vt_text(struct uterm_vt *vt, const char *u8, size_t len, void *data)
+{
+	struct kmscon_seat *seat = data;
+
+	if (seat->current_sess)
+		terminal_write(seat->current_sess->term, u8, len);
+}
+
 struct uterm_vt_cb seat_vt_cb = {
 	.activate = seat_vt_activate,
 	.deactivate = seat_vt_deactivate,
 	.hup = seat_vt_hup,
+	.text = seat_vt_text,
 };
 
 static void seat_trigger_reboot(struct kmscon_seat *seat)
@@ -1019,11 +1028,28 @@ err_free:
 	return ret;
 }
 
+static void seat_video_destroy(struct kmscon_video *vid)
+{
+	struct kmscon_seat *seat = vid->seat;
+	struct kmscon_display *d;
+	struct dlist *tmp;
+
+	if (!vid->video)
+		return;
+
+	dlist_for_each_entry_safe(d, tmp, &seat->displays, list)
+	{
+		if (display_video(d->disp) == vid->video)
+			_seat_remove_display(seat, d);
+	}
+	video_unref(vid->video);
+	vid->video = NULL;
+	uterm_vt_close_device(seat->vt, vid->fd, vid->fd_id);
+}
+
 static void kmscon_seat_remove_video(struct kmscon_seat *seat, void *data)
 {
 	struct kmscon_video *vid = data;
-	struct kmscon_display *d;
-	struct dlist *tmp;
 
 	if (!seat || !vid)
 		return;
@@ -1033,15 +1059,7 @@ static void kmscon_seat_remove_video(struct kmscon_seat *seat, void *data)
 	uterm_monitor_set_dev_data(vid->udev, NULL);
 	dlist_unlink(&vid->list);
 
-	if (vid->video) {
-		dlist_for_each_entry_safe(d, tmp, &seat->displays, list)
-		{
-			if (display_video(d->disp) == vid->video)
-				_seat_remove_display(seat, d);
-		}
-		video_unref(vid->video);
-		uterm_vt_close_device(seat->vt, vid->fd, vid->fd_id);
-	}
+	seat_video_destroy(vid);
 	free(vid->pathname);
 	free(vid->node);
 	free(vid);
@@ -1087,7 +1105,7 @@ void kmscon_seat_lock_session(struct kmscon_seat *seat, pid_t leader, bool lock)
 
 	dlist_for_each_entry(sess, &seat->sessions, list)
 	{
-		if (terminal_get_pid(sess->term) != leader)
+		if (terminal_get_leader(sess->term) != leader)
 			continue;
 		if (lock)
 			terminal_lock(sess->term);
@@ -1180,6 +1198,11 @@ int kmscon_session_set_foreground(struct kmscon_session *sess)
 	seat = sess->seat;
 	if (seat && seat->current_sess == sess && !seat->foreground) {
 		ret = uterm_vt_restore(seat->vt);
+		/* seat_vt_activate() does the rest once the seat is enabled */
+		if (ret == -EINPROGRESS) {
+			sess->foreground = true;
+			return 0;
+		}
 		if (ret)
 			return ret;
 
@@ -1199,6 +1222,52 @@ int kmscon_session_set_foreground(struct kmscon_session *sess)
 	return 0;
 }
 
+static int seat_release(struct kmscon_seat *seat)
+{
+	struct kmscon_video *vid;
+	int ret;
+
+	if (seat->current_sess)
+		terminal_deactivate(seat->current_sess->term);
+
+	ret = seat_go_background(seat);
+	if (ret)
+		return ret;
+	ret = seat_go_asleep(seat);
+	if (ret)
+		return ret;
+
+	/* seat_go_foreground() opens the video devices again */
+	if (uterm_vt_can_release(seat->vt)) {
+		dlist_for_each_entry(vid, &seat->videos, list)
+		{
+			seat_video_destroy(vid);
+		}
+		uterm_vt_release(seat->vt);
+	}
+	return 0;
+}
+
+/*
+ * login(1) got a session of its own on our VT, and logind gave it the devices:
+ * go on in that session. We can't outlive it, as logind doesn't come back to
+ * ours when it ends.
+ */
+void kmscon_seat_follow_login(struct kmscon_seat *seat, pid_t leader, const char *id)
+{
+	struct kmscon_session *sess = seat ? seat->current_sess : NULL;
+
+	if (!sess || leader <= 0 || terminal_get_pid(sess->term) != leader)
+		return;
+	if (uterm_vt_set_session(seat->vt, id))
+		return;
+
+	log_info("following login to session %s on seat %s", id, seat->name);
+	terminal_set_oneshot(sess->term);
+	if (sess->foreground && !seat_release(seat))
+		uterm_vt_restore(seat->vt);
+}
+
 int kmscon_session_set_background(struct kmscon_session *sess)
 {
 	struct kmscon_seat *seat;
@@ -1215,14 +1284,9 @@ int kmscon_session_set_background(struct kmscon_session *sess)
 	}
 
 	seat = sess->seat;
-	if (seat && seat->current_sess == sess && seat->foreground) {
-		if (sess->term)
-			terminal_deactivate(sess->term);
-
-		ret = seat_go_background(seat);
-		if (ret)
-			return ret;
-		ret = seat_go_asleep(seat);
+	/* Also when another VT is shown: the program can start before we're back */
+	if (seat && seat->current_sess == sess) {
+		ret = seat_release(seat);
 		if (ret)
 			return ret;
 	}

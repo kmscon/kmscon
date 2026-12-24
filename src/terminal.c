@@ -80,6 +80,13 @@ struct kmscon_pointer {
 	int copy_len;
 };
 
+/* The rotation of a removed screen, to restore it when the screen is back */
+struct rotation {
+	struct dlist list;
+	enum Orientation orientation;
+	char connector[];
+};
+
 struct kmscon_terminal {
 	unsigned long ref;
 	struct ev_eloop *eloop;
@@ -91,6 +98,7 @@ struct kmscon_terminal {
 	struct kmscon_session *session;
 
 	struct dlist screens;
+	struct dlist rotations;
 	unsigned int cols;
 	unsigned int rows;
 
@@ -686,9 +694,50 @@ static void rotate_ccw_all(struct kmscon_terminal *term)
 	terminal_update_size_notify(term);
 }
 
+static struct rotation *find_rotation(struct kmscon_terminal *term, const char *connector)
+{
+	struct rotation *rot;
+
+	dlist_for_each_entry(rot, &term->rotations, list)
+	{
+		if (!strcmp(rot->connector, connector))
+			return rot;
+	}
+	return NULL;
+}
+
+static void save_rotation(struct screen *scr)
+{
+	const char *connector = display_name(scr->disp);
+	struct rotation *rot;
+
+	rot = find_rotation(scr->term, connector);
+	if (!rot) {
+		rot = calloc(1, sizeof(*rot) + strlen(connector) + 1);
+		if (!rot)
+			return;
+		strcpy(rot->connector, connector);
+		dlist_link(&scr->term->rotations, &rot->list);
+	}
+	rot->orientation = render_get_orientation(scr->rdr);
+}
+
+static void free_rotations(struct kmscon_terminal *term)
+{
+	struct rotation *rot;
+	struct dlist *tmp;
+
+	dlist_for_each_entry_safe(rot, tmp, &term->rotations, list)
+	{
+		dlist_unlink(&rot->list);
+		free(rot);
+	}
+}
+
 int terminal_add_display(struct kmscon_terminal *term, struct display *disp)
 {
 	struct screen *scr;
+	struct rotation *rot;
 	const char *be, *gpu, *connector;
 	enum Orientation orientation;
 	int ret;
@@ -712,6 +761,9 @@ int terminal_add_display(struct kmscon_terminal *term, struct display *disp)
 	connector = display_name(disp);
 
 	config_get_screen(term->conf, gpu, connector, &orientation, &scr->config_enabled);
+	rot = find_rotation(term, connector);
+	if (rot)
+		orientation = rot->orientation;
 
 	ret = display_register_pageflip(scr->disp, display_pageflip, scr);
 	if (ret) {
@@ -777,6 +829,7 @@ void terminal_rm_display(struct kmscon_terminal *term, struct display *disp)
 	{
 		if (scr->disp == disp) {
 			log_debug("removed display %s from terminal %p", display_name(disp), term);
+			save_rotation(scr);
 			free_screen(scr, true);
 			return;
 		}
@@ -1201,6 +1254,12 @@ void terminal_activate(struct kmscon_terminal *term)
 	terminal_refresh_displays(term);
 }
 
+void terminal_write(struct kmscon_terminal *term, const char *u8, size_t len)
+{
+	if (term->opened && !term->locker)
+		kmscon_pty_write(term->pty, u8, len);
+}
+
 void terminal_deactivate(struct kmscon_terminal *term)
 {
 	struct screen *scr;
@@ -1254,24 +1313,69 @@ static void locker_event(struct locker *locker, enum locker_event ev, void *data
 		redraw_all(term);
 }
 
+static bool runs_login(struct kmscon_terminal *term)
+{
+	const char *name = strrchr(term->conf->argv[0], '/');
+
+	return !strcmp(name ? name + 1 : term->conf->argv[0], "login");
+}
+
+/* The logind session on the terminal: led by login(1), by the session a login
+ * manager started on the pty, or our own if it started kmscon */
+static int get_session(struct kmscon_terminal *term, struct kmscon_dbus_session *session)
+{
+	const pid_t pids[] = {kmscon_pty_get_pid(term->pty), kmscon_pty_get_sid(term->pty)};
+	uid_t uid;
+	int ret;
+
+	for (size_t i = 0; i < sizeof(pids) / sizeof(pids[0]); i++) {
+		ret = kmscon_dbus_get_session(term->dbus, pids[i], session);
+		if (!ret && session->leader == pids[i])
+			return 0;
+		if (ret && ret != -ENOENT)
+			return ret;
+	}
+
+	/* The user of our session is not the one login(1) asks for */
+	if (runs_login(term))
+		return -ENOENT;
+
+	ret = kmscon_dbus_get_session(term->dbus, getpid(), session);
+	if (ret)
+		return ret;
+
+	/* The service leads its own session, and login(1) may have given the tty
+	 * to someone else */
+	if (session->leader == getpid() || kmscon_pty_get_uid(term->pty, &uid) ||
+	    uid != session->uid)
+		return -ENOENT;
+
+	return 0;
+}
+
 /* The user logged in on the terminal */
 static int get_owner(struct kmscon_terminal *term, char **user)
 {
-	pid_t pid = kmscon_pty_get_pid(term->pty);
+	struct kmscon_dbus_session session;
 	struct passwd pw, *res;
 	char buf[4096];
 	uid_t uid;
 	int ret;
 
-	if (pid <= 0)
-		return -ENOENT;
-
-	ret = kmscon_dbus_get_session_owner(term->dbus, pid, &uid);
-	if (ret) {
+	ret = get_session(term, &session);
+	if (!ret) {
+		/* A greeter has no password to unlock it */
+		if (session.greeter)
+			return -ENOENT;
+		uid = session.uid;
+	} else if (ret == -ENOENT || ret == -ENOTCONN) {
 		/* Without logind, login(1) gives the tty to the user. A tty
 		 * owned by root is just a login prompt. */
 		if (kmscon_pty_get_uid(term->pty, &uid) || uid == 0)
-			return ret == -ENOTCONN ? -ENOENT : ret;
+			return -ENOENT;
+	} else {
+		/* It could be a greeter, which nobody can unlock */
+		return ret;
 	}
 
 	ret = getpwuid_r(uid, &pw, buf, sizeof(buf), &res);
@@ -1319,7 +1423,7 @@ void terminal_lock(struct kmscon_terminal *term)
 	log_notice("locking terminal %s for %s", name, user);
 	free(user);
 	tsm_vte_selection_reset(term->vte);
-	kmscon_dbus_set_locked_hint(term->dbus, kmscon_pty_get_pid(term->pty), true);
+	kmscon_dbus_set_locked_hint(term->dbus, terminal_get_leader(term), true);
 	redraw_all(term);
 }
 
@@ -1330,7 +1434,7 @@ void terminal_unlock(struct kmscon_terminal *term)
 
 	locker_free(term->locker);
 	term->locker = NULL;
-	kmscon_dbus_set_locked_hint(term->dbus, kmscon_pty_get_pid(term->pty), false);
+	kmscon_dbus_set_locked_hint(term->dbus, terminal_get_leader(term), false);
 	redraw_all(term);
 }
 
@@ -1344,12 +1448,27 @@ pid_t terminal_get_pid(struct kmscon_terminal *term)
 	return term ? kmscon_pty_get_pid(term->pty) : 0;
 }
 
+void terminal_set_oneshot(struct kmscon_terminal *term)
+{
+	kmscon_pty_set_oneshot(term->pty);
+}
+
+pid_t terminal_get_leader(struct kmscon_terminal *term)
+{
+	struct kmscon_dbus_session session;
+
+	if (!term || get_session(term, &session))
+		return 0;
+	return session.leader;
+}
+
 void terminal_destroy(struct kmscon_terminal *term)
 {
 	log_debug("free terminal object %p", term);
 
 	terminal_close(term);
 	rm_all_screens(term);
+	free_rotations(term);
 	ev_eloop_rm_timer(term->blink_timer);
 	ev_eloop_rm_timer(term->blink_cursor);
 	ev_eloop_rm_timer(term->lock_timer);
@@ -1434,6 +1553,7 @@ struct kmscon_terminal *terminal_new(struct kmscon_session *session, unsigned in
 	term->input = input;
 	term->dbus = dbus;
 	dlist_init(&term->screens);
+	dlist_init(&term->rotations);
 
 	term->conf = conf;
 

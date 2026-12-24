@@ -292,6 +292,18 @@ if enable_libseat
 else
     dirs_info.set('PAM_CFG', '')
 endif
+# logind creates no session for a login running in the session of kmscon.
+# kmscon follows it through D-Bus, and exits with it.
+if enable_libseat and enable_dbus
+    dirs_info.set(
+        'LOGIN_ARGS',
+        ' --login -- /usr/bin/systemd-run --scope -q /bin/login -p',
+    )
+    dirs_info.set('RESTART_CFG', 'Restart=always\nRestartSec=0')
+else
+    dirs_info.set('LOGIN_ARGS', '')
+    dirs_info.set('RESTART_CFG', '')
+endif
 foreach filename, kwargs : {
     'scripts/kmscon-launch-gui.sh': {
         'install_dir': bindir,

@@ -50,6 +50,7 @@ int kmscon_seat_startup(struct kmscon_seat *seat);
 int kmscon_seat_update_xkb_layout(struct kmscon_seat *seat, const char *model, const char *layout,
 				  const char *variant, const char *options);
 void kmscon_seat_lock_session(struct kmscon_seat *seat, pid_t leader, bool lock);
+void kmscon_seat_follow_login(struct kmscon_seat *seat, pid_t leader, const char *id);
 
 int kmscon_session_set_foreground(struct kmscon_session *sess);
 int kmscon_session_set_background(struct kmscon_session *sess);
