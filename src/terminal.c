@@ -80,6 +80,13 @@ struct kmscon_pointer {
 	int copy_len;
 };
 
+/* The rotation of a removed screen, to restore it when the screen is back */
+struct rotation {
+	struct dlist list;
+	enum Orientation orientation;
+	char connector[];
+};
+
 struct kmscon_terminal {
 	unsigned long ref;
 	struct ev_eloop *eloop;
@@ -91,6 +98,7 @@ struct kmscon_terminal {
 	struct kmscon_session *session;
 
 	struct dlist screens;
+	struct dlist rotations;
 	unsigned int cols;
 	unsigned int rows;
 
@@ -686,9 +694,50 @@ static void rotate_ccw_all(struct kmscon_terminal *term)
 	terminal_update_size_notify(term);
 }
 
+static struct rotation *find_rotation(struct kmscon_terminal *term, const char *connector)
+{
+	struct rotation *rot;
+
+	dlist_for_each_entry(rot, &term->rotations, list)
+	{
+		if (!strcmp(rot->connector, connector))
+			return rot;
+	}
+	return NULL;
+}
+
+static void save_rotation(struct screen *scr)
+{
+	const char *connector = display_name(scr->disp);
+	struct rotation *rot;
+
+	rot = find_rotation(scr->term, connector);
+	if (!rot) {
+		rot = calloc(1, sizeof(*rot) + strlen(connector) + 1);
+		if (!rot)
+			return;
+		strcpy(rot->connector, connector);
+		dlist_link(&scr->term->rotations, &rot->list);
+	}
+	rot->orientation = render_get_orientation(scr->rdr);
+}
+
+static void free_rotations(struct kmscon_terminal *term)
+{
+	struct rotation *rot;
+	struct dlist *tmp;
+
+	dlist_for_each_entry_safe(rot, tmp, &term->rotations, list)
+	{
+		dlist_unlink(&rot->list);
+		free(rot);
+	}
+}
+
 int terminal_add_display(struct kmscon_terminal *term, struct display *disp)
 {
 	struct screen *scr;
+	struct rotation *rot;
 	const char *be, *gpu, *connector;
 	enum Orientation orientation;
 	int ret;
@@ -712,6 +761,9 @@ int terminal_add_display(struct kmscon_terminal *term, struct display *disp)
 	connector = display_name(disp);
 
 	config_get_screen(term->conf, gpu, connector, &orientation, &scr->config_enabled);
+	rot = find_rotation(term, connector);
+	if (rot)
+		orientation = rot->orientation;
 
 	ret = display_register_pageflip(scr->disp, display_pageflip, scr);
 	if (ret) {
@@ -777,6 +829,7 @@ void terminal_rm_display(struct kmscon_terminal *term, struct display *disp)
 	{
 		if (scr->disp == disp) {
 			log_debug("removed display %s from terminal %p", display_name(disp), term);
+			save_rotation(scr);
 			free_screen(scr, true);
 			return;
 		}
@@ -1399,6 +1452,7 @@ void terminal_destroy(struct kmscon_terminal *term)
 
 	terminal_close(term);
 	rm_all_screens(term);
+	free_rotations(term);
 	ev_eloop_rm_timer(term->blink_timer);
 	ev_eloop_rm_timer(term->blink_cursor);
 	ev_eloop_rm_timer(term->lock_timer);
@@ -1483,6 +1537,7 @@ struct kmscon_terminal *terminal_new(struct kmscon_session *session, unsigned in
 	term->input = input;
 	term->dbus = dbus;
 	dlist_init(&term->screens);
+	dlist_init(&term->rotations);
 
 	term->conf = conf;
 
