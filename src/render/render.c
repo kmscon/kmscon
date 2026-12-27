@@ -507,20 +507,20 @@ int render_draw(struct render *rdr, struct tsm_vte *vte, bool cursor_blink)
 		unsigned offset = cursor.x + cursor.y * rdr->cols;
 
 		cursor.visible = visible;
-		cursor.cell.fg = cells[offset].fg;
-		cursor.cell.bg = cells[offset].bg;
+		cursor.cell = cells[offset];
+		if ((cursor.cell.attr & TSM_ATTR_BLINK) && rdr->blinking)
+			cursor.cell.ch = ' ';
+		cursor.cell.attr &= ~TSM_ATTR_BLINK;
 		if (is_cursor_blinking(style))
 			cursor.visible = cursor.visible && !cursor_blink;
 		if (is_underline(style)) {
-			cursor.cell.attr =
-				(cells[offset].attr & TSM_ATTR_UNDERLINE) ^ TSM_ATTR_UNDERLINE;
-			cursor.cell.ch = cells[offset].ch;
+			cursor.cell.attr ^= TSM_ATTR_UNDERLINE;
 		} else if (is_block(style)) {
 			cursor.cell.fg = cells[offset].bg;
 			cursor.cell.bg = cells[offset].fg;
-			cursor.cell.ch = cells[offset].ch;
-		} else if (is_vbar(style))
-			cursor.cell.ch = FONT_VBAR;
+		} else if (is_vbar(style)) {
+			cursor.cell.attr |= RENDER_ATTR_VBAR_CURSOR;
+		}
 	}
 	return rdr->ops->draw(rdr, cells, &cursor);
 }

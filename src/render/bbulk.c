@@ -281,13 +281,14 @@ static struct kmscon_glyph *find_glyph(struct render *rdr, const struct tsm_cell
 	struct bbulk *bb = rdr->data;
 	struct kmscon_glyph *glyph;
 	struct kmscon_font *font = rdr->font;
-	struct kmscon_font_attr attr;
+	struct kmscon_font_attr attr = {0};
 	uint32_t ch = cell->ch ? cell->ch : ' ';
 	uint64_t id;
 
 	attr.underline = !!(cell->attr & TSM_ATTR_UNDERLINE);
 	attr.italic = !!(cell->attr & TSM_ATTR_ITALIC);
 	attr.bold = !!(cell->attr & TSM_ATTR_BOLD);
+	attr.vbar = !!(cell->attr & RENDER_ATTR_VBAR_CURSOR);
 
 	if (!kmscon_font_has_glyph(font, &attr, ch))
 		ch = FONT_REPLACEMENT_CHAR;
@@ -362,7 +363,8 @@ static int bbulk_draw_cell(struct render *rdr, const struct tsm_cell *cell, unsi
 	bool changed;
 
 	// left cell overflow on this cell.
-	if ((cell->ch == 0 || cell->ch == ' ') && posx && bb->cell_flags[offset - 1].double_width) {
+	if ((cell->ch == 0 || cell->ch == ' ') && !(cell->attr & RENDER_ATTR_VBAR_CURSOR) && posx &&
+	    bb->cell_flags[offset - 1].double_width) {
 		/* an overflow cell never starts a wide glyph: drop the stale flag */
 		bb->cell_flags[offset].double_width = 0;
 		if (cur_cell->ch == ID_OVERFLOW) {
