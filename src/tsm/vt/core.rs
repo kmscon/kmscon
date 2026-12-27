@@ -262,7 +262,8 @@ impl<H: Handler> Core<H> {
                 let g = self.glt.take().unwrap_or(self.gl);
                 self.g[g].map(v - 32)
             }
-            v @ 161..=254 => {
+            // GR only applies in 8-bit mode; in UTF-8 mode the value is already a code point
+            v @ 161..=254 if self.flags.contains(VteFlags::EIGHT_BIT_MODE) => {
                 let g = self.grt.take().unwrap_or(self.gr);
                 self.g[g].map(v - 160)
             }

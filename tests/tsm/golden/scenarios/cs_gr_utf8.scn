@@ -1,0 +1,6 @@
+# Note: after ESC ) 0 (sent by elinks, htop and nano with TERM=linux), Latin-1
+# letters in UTF-8 mode must not be mapped through the DEC graphics set in GR.
+resize 20 3
+in "\e)0\x0eq\x0fq\u{e9}\u{e7}"
+in "\r\nGr\u{fc}\u{df}e"
+dump text
