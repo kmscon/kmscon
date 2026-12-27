@@ -39,6 +39,8 @@
 #define LOGIND_PATH "/org/freedesktop/login1"
 #define LOGIND_MANAGER LOGIND_SERVICE ".Manager"
 #define LOGIND_SESSION LOGIND_SERVICE ".Session"
+#define LOGIND_SEAT LOGIND_SERVICE ".Seat"
+#define LOGIND_SEAT0_PATH LOGIND_PATH "/seat/seat0"
 #define LOGIND_TIMEOUT 250 // ms
 
 #define LOCALE1_SERVICE "org.freedesktop.locale1"
@@ -61,6 +63,9 @@ struct kmscon_dbus {
 
 	dbus_session_lock_cb lock_cb;
 	void *lock_data;
+
+	dbus_active_session_cb active_cb;
+	void *active_data;
 };
 
 static void dbus_idle(struct ev_eloop *eloop, void *unused, void *data);
@@ -272,13 +277,11 @@ static int get_session_by_pid(struct kmscon_dbus *dbus, pid_t pid, char **path)
 	return *path ? 0 : -ENOMEM;
 }
 
-/* Read a numeric session property: Leader (u), or the uid of User ((uo)) */
-static int get_session_uint(struct kmscon_dbus *dbus, const char *path, const char *name,
-			    uint32_t *val)
+static int get_property(struct kmscon_dbus *dbus, const char *path, const char *iface,
+			const char *name, DBusMessage **reply, DBusMessageIter *value)
 {
-	const char *iface = LOGIND_SESSION;
-	DBusMessageIter args, variant, field;
-	DBusMessage *msg, *reply;
+	DBusMessageIter args;
+	DBusMessage *msg;
 	int ret;
 
 	msg = dbus_message_new_method_call(LOGIND_SERVICE, path, DBUS_INTERFACE_PROPERTIES, "Get");
@@ -290,23 +293,85 @@ static int get_session_uint(struct kmscon_dbus *dbus, const char *path, const ch
 		return -ENOMEM;
 	}
 
-	ret = logind_call(dbus, msg, &reply);
+	ret = logind_call(dbus, msg, reply);
+	if (ret)
+		return ret;
+
+	if (!dbus_message_iter_init(*reply, &args) ||
+	    dbus_message_iter_get_arg_type(&args) != DBUS_TYPE_VARIANT) {
+		dbus_message_unref(*reply);
+		return -EINVAL;
+	}
+	dbus_message_iter_recurse(&args, value);
+	return 0;
+}
+
+/* Read a session property: Leader (u), the uid of User ((uo)), or compare
+ * Class (s) to @str */
+static int get_session_prop(struct kmscon_dbus *dbus, const char *path, const char *name,
+			    uint32_t *val, const char *str)
+{
+	DBusMessageIter value, field;
+	DBusMessage *reply;
+	const char *s;
+	int ret;
+
+	ret = get_property(dbus, path, LOGIND_SESSION, name, &reply, &value);
+	if (ret)
+		return ret;
+
+	if (dbus_message_iter_get_arg_type(&value) == DBUS_TYPE_STRUCT) {
+		dbus_message_iter_recurse(&value, &field);
+		value = field;
+	}
+
+	ret = -EINVAL;
+	if (dbus_message_iter_get_arg_type(&value) == DBUS_TYPE_UINT32) {
+		dbus_message_iter_get_basic(&value, val);
+		ret = 0;
+	} else if (str && dbus_message_iter_get_arg_type(&value) == DBUS_TYPE_STRING) {
+		dbus_message_iter_get_basic(&value, &s);
+		*val = !strcmp(s, str);
+		ret = 0;
+	}
+	dbus_message_unref(reply);
+	return ret;
+}
+
+/* The id and the leader of the session shown on the seat */
+static int get_active_session(struct kmscon_dbus *dbus, char **id, uint32_t *leader)
+{
+	DBusMessageIter value, field;
+	DBusMessage *reply;
+	const char *str, *path;
+	int ret;
+
+	ret = get_property(dbus, LOGIND_SEAT0_PATH, LOGIND_SEAT, "ActiveSession", &reply, &value);
 	if (ret)
 		return ret;
 
 	ret = -EINVAL;
-	if (dbus_message_iter_init(reply, &args) &&
-	    dbus_message_iter_get_arg_type(&args) == DBUS_TYPE_VARIANT) {
-		dbus_message_iter_recurse(&args, &variant);
-		if (dbus_message_iter_get_arg_type(&variant) == DBUS_TYPE_STRUCT) {
-			dbus_message_iter_recurse(&variant, &field);
-			variant = field;
-		}
-		if (dbus_message_iter_get_arg_type(&variant) == DBUS_TYPE_UINT32) {
-			dbus_message_iter_get_basic(&variant, val);
-			ret = 0;
-		}
-	}
+	if (dbus_message_iter_get_arg_type(&value) != DBUS_TYPE_STRUCT)
+		goto out;
+	dbus_message_iter_recurse(&value, &field);
+	if (dbus_message_iter_get_arg_type(&field) != DBUS_TYPE_STRING)
+		goto out;
+	dbus_message_iter_get_basic(&field, &str);
+	dbus_message_iter_next(&field);
+	if (dbus_message_iter_get_arg_type(&field) != DBUS_TYPE_OBJECT_PATH)
+		goto out;
+	dbus_message_iter_get_basic(&field, &path);
+
+	ret = -ENOENT;
+	if (!*str)
+		goto out;
+	ret = get_session_prop(dbus, path, "Leader", leader, NULL);
+	if (ret)
+		goto out;
+	*id = strdup(str);
+	if (!*id)
+		ret = -ENOMEM;
+out:
 	dbus_message_unref(reply);
 	return ret;
 }
@@ -321,7 +386,7 @@ static int get_led_session(struct kmscon_dbus *dbus, pid_t leader, char **path)
 	if (ret)
 		return ret;
 
-	ret = get_session_uint(dbus, *path, "Leader", &val);
+	ret = get_session_prop(dbus, *path, "Leader", &val, NULL);
 	if (!ret && val != (uint32_t)leader)
 		ret = -ENOENT;
 	if (ret) {
@@ -331,28 +396,37 @@ static int get_led_session(struct kmscon_dbus *dbus, pid_t leader, char **path)
 	return ret;
 }
 
-/* The owner of the logind session led by @leader. Returns -ENOENT if there is
- * none, and -ENOTCONN if logind is not available. */
-int kmscon_dbus_get_session_owner(struct kmscon_dbus *dbus, pid_t leader, uid_t *uid)
+/* The logind session of @pid. Returns -ENOENT if there is none, and -ENOTCONN
+ * if logind is not available. */
+int kmscon_dbus_get_session(struct kmscon_dbus *dbus, pid_t pid,
+			    struct kmscon_dbus_session *session)
 {
-	uint32_t val;
+	uint32_t leader, uid, greeter;
 	char *path;
 	int ret;
 
 	if (!dbus)
 		return -ENOTCONN;
-	if (leader <= 0 || !uid)
-		return -EINVAL;
+	if (pid <= 0 || !session)
+		return -ENOENT;
 
-	ret = get_led_session(dbus, leader, &path);
+	ret = get_session_by_pid(dbus, pid, &path);
 	if (ret)
 		return ret;
 
-	ret = get_session_uint(dbus, path, "User", &val);
+	ret = get_session_prop(dbus, path, "Leader", &leader, NULL);
 	if (!ret)
-		*uid = val;
+		ret = get_session_prop(dbus, path, "User", &uid, NULL);
+	if (!ret)
+		ret = get_session_prop(dbus, path, "Class", &greeter, "greeter");
 	free(path);
-	return ret;
+	if (ret)
+		return ret;
+
+	session->leader = leader;
+	session->uid = uid;
+	session->greeter = greeter;
+	return 0;
 }
 
 void kmscon_dbus_set_locked_hint(struct kmscon_dbus *dbus, pid_t leader, bool locked)
@@ -467,12 +541,35 @@ static void handle_lock(struct kmscon_dbus *dbus, DBusMessage *msg, bool lock)
 		return;
 
 	/* logind signals every session: those of other programs are not ours */
-	if (get_session_uint(dbus, path, "Leader", &leader))
+	if (get_session_prop(dbus, path, "Leader", &leader, NULL))
 		return;
 
 	log_debug("logind %s request for session %s (leader %u)", lock ? "lock" : "unlock", path,
 		  leader);
 	dbus->lock_cb(leader, lock, dbus->lock_data);
+}
+
+static void handle_active_session(struct kmscon_dbus *dbus, DBusMessage *msg)
+{
+	uint32_t leader;
+	char *id;
+	int ret;
+
+	if (!dbus->active_cb || !dbus_message_has_path(msg, LOGIND_SEAT0_PATH))
+		return;
+
+	/* Anyone can send this signal, so ask logind. Insist if it is slow: we
+	 * may have lost the screen to the new session. */
+	for (int i = 0; i < 20; i++) {
+		ret = get_active_session(dbus, &id, &leader);
+		if (ret != -EIO)
+			break;
+	}
+	if (ret)
+		return;
+
+	dbus->active_cb(leader, id, dbus->active_data);
+	free(id);
 }
 
 /* The messages are handled here, as the libdbus callbacks must neither block
@@ -487,9 +584,10 @@ static void dbus_idle(struct ev_eloop *eloop, void *unused, void *data)
 	while ((msg = dbus_connection_pop_message(dbus->conn))) {
 		log_debug("received message %s.%s", dbus_message_get_interface(msg),
 			  dbus_message_get_member(msg));
-		if (dbus_message_is_signal(msg, DBUS_INTERFACE_PROPERTIES, "PropertiesChanged"))
+		if (dbus_message_is_signal(msg, DBUS_INTERFACE_PROPERTIES, "PropertiesChanged")) {
 			handle_locale1(dbus, msg);
-		else if (dbus_message_is_signal(msg, LOGIND_SESSION, "Lock"))
+			handle_active_session(dbus, msg);
+		} else if (dbus_message_is_signal(msg, LOGIND_SESSION, "Lock"))
 			handle_lock(dbus, msg, true);
 		else if (dbus_message_is_signal(msg, LOGIND_SESSION, "Unlock"))
 			handle_lock(dbus, msg, false);
@@ -673,5 +771,34 @@ int kmscon_dbus_listen_logind(struct kmscon_dbus *dbus, dbus_session_lock_cb cb,
 	dbus_connection_flush(dbus->conn);
 
 	log_info("Listening to logind lock requests");
+	return 0;
+}
+
+/* Listen to the changes of the session shown on the seat */
+int kmscon_dbus_listen_active_session(struct kmscon_dbus *dbus, dbus_active_session_cb cb,
+				      void *data)
+{
+	const char *match_rule = "type='signal',"
+				 "sender='" LOGIND_SERVICE "',"
+				 "path='" LOGIND_SEAT0_PATH "',"
+				 "interface='" DBUS_INTERFACE_PROPERTIES "',"
+				 "member='PropertiesChanged'";
+	DBusError error;
+
+	if (!dbus || !cb)
+		return -EINVAL;
+
+	dbus->active_cb = cb;
+	dbus->active_data = data;
+	setup_watch(dbus);
+
+	dbus_error_init(&error);
+	dbus_bus_add_match(dbus->conn, match_rule, &error);
+	if (dbus_error_is_set(&error)) {
+		log_warning("cannot listen to the logind seat: %s", error.message);
+		dbus_error_free(&error);
+		return -EIO;
+	}
+	dbus_connection_flush(dbus->conn);
 	return 0;
 }

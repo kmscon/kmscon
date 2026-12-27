@@ -181,6 +181,11 @@ int kmscon_pty_set_conf(struct kmscon_pty *pty, const char *term, const char *co
 	return 0;
 }
 
+void kmscon_pty_set_oneshot(struct kmscon_pty *pty)
+{
+	pty->oneshot = true;
+}
+
 int kmscon_pty_get_fd(struct kmscon_pty *pty)
 {
 	if (!pty)
@@ -626,6 +631,15 @@ pid_t kmscon_pty_get_pid(struct kmscon_pty *pty)
 		return 0;
 
 	return pty->child;
+}
+
+/* The process that has the pty as controlling tty, it can differ from the child */
+pid_t kmscon_pty_get_sid(struct kmscon_pty *pty)
+{
+	if (!pty || !pty_is_open(pty))
+		return 0;
+
+	return tcgetsid(pty->fd);
 }
 
 /* The owner of the slave side, which login(1) gives to the user. The master

@@ -29,7 +29,7 @@ For font handling the following is required:
 - [freetype](https://freetype.org/): lightweight font rendering, using only freetype2 and fontconfig.
 
 #### Seats
-- [libseat](https://sr.ht/~kennylevinsen/seatd/): Kmscon can take a seat with libseat . In this case you must have either systemd-logind, elogind, or seatd configured. It allows to run kmscon as a regular user, and configure which GPU/input device are allowed for kmscon. The drawback is that kmscon-launch-gui won't work to launch another GUI that uses libseat, as the seat is already in use.
+- [libseat](https://sr.ht/~kennylevinsen/seatd/): Kmscon can take a seat with libseat . In this case you must have either systemd-logind, elogind, or seatd configured. It allows to run kmscon as a regular user, and configure which GPU/input device are allowed for kmscon.
 - If libseat is not present, kmscon will use its own VT handling, or a fake backend if VT is disabled in the kernel.
 
 #### Terminfo

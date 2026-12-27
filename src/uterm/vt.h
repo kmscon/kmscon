@@ -44,11 +44,13 @@ struct uterm_vt;
 typedef void (*uterm_vt_activate_cb)(struct uterm_vt *vt, void *data);
 typedef int (*uterm_vt_deactivate_cb)(struct uterm_vt *vt, bool force, void *data);
 typedef void (*uterm_vt_hup_cb)(struct uterm_vt *vt, void *data);
+typedef void (*uterm_vt_text_cb)(struct uterm_vt *vt, const char *u8, size_t len, void *data);
 
 struct uterm_vt_cb {
 	uterm_vt_activate_cb activate;
 	uterm_vt_deactivate_cb deactivate;
 	uterm_vt_hup_cb hup;
+	uterm_vt_text_cb text;
 };
 
 struct uterm_vt *uterm_vt_allocate(struct ev_eloop *eloop, bool libseat, struct input *input,
@@ -64,7 +66,10 @@ int uterm_vt_deactivate(struct uterm_vt *vt);
 void uterm_vt_retry(struct uterm_vt *vt);
 unsigned int uterm_vt_get_num(struct uterm_vt *vt);
 void uterm_vt_bell(struct uterm_vt *vt);
+bool uterm_vt_can_release(struct uterm_vt *vt);
+void uterm_vt_release(struct uterm_vt *vt);
 int uterm_vt_restore(struct uterm_vt *vt);
+int uterm_vt_set_session(struct uterm_vt *vt, const char *id);
 const char *uterm_vt_get_name(struct uterm_vt *vt);
 
 #endif /* UTERM_UTERM_VT_H */

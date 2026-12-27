@@ -33,6 +33,8 @@
 #include <sys/ioctl.h>
 #include <sys/stat.h>
 #include <sys/sysmacros.h>
+#include <termios.h>
+#include <unistd.h>
 #include "shl/eloop.h"
 #include "shl/log.h"
 #include "shl/misc.h"
@@ -42,11 +44,22 @@
 
 #define LOG_SUBSYSTEM "libseat"
 
+#define RETRY_NS 500000000
+
 struct uterm_vt_libseat {
 	struct uterm_vt base;
 
 	struct libseat *libseat;
 	struct ev_fd *libseat_efd;
+	const char *backend;
+
+	/* Set while we wait to get the seat back */
+	struct ev_timer *retry_timer;
+
+	/* The text console behind us, read while we don't have the seat */
+	int console_fd;
+	struct ev_fd *console_efd;
+	struct termios console_attr;
 
 	bool destroying;
 
@@ -118,6 +131,73 @@ static void close_tty(struct uterm_vt_libseat *vt)
 	ioctl(vt->tty_fd, KDSETMODE, KD_TEXT);
 	close(vt->tty_fd);
 	vt->tty_fd = -1;
+}
+
+static void console_event(struct ev_fd *fd, int mask, void *data)
+{
+	struct uterm_vt_libseat *vt = data;
+	char buf[128];
+	ssize_t len;
+
+	len = read(vt->console_fd, buf, sizeof(buf));
+	if (len > 0) {
+		if (vt->base.cb.text)
+			vt->base.cb.text(&vt->base, buf, len, vt->base.data);
+	} else if (len == 0 || (errno != EAGAIN && errno != EINTR)) {
+		ev_eloop_rm_fd(vt->console_efd);
+		vt->console_efd = NULL;
+	}
+}
+
+/*
+ * Without the seat, the kernel sends the keys to the text console again. Pass
+ * them to the program: Ctrl+C there would stop us, not the program.
+ */
+static void console_open(struct uterm_vt_libseat *vt)
+{
+	char path[32] = "/dev/tty";
+	struct termios attr;
+	int fd, mode;
+
+	if (vt->console_fd >= 0)
+		return;
+
+	if (vt->tty_fd >= 0)
+		snprintf(path, sizeof(path), "/dev/tty%d", vt->tty_num);
+
+	fd = open(path, O_RDWR | O_NOCTTY | O_NONBLOCK | O_CLOEXEC);
+	if (fd < 0)
+		return;
+
+	/* A process in the background would get stopped */
+	if (ioctl(fd, KDGETMODE, &mode) || tcgetattr(fd, &vt->console_attr) ||
+	    (vt->tty_fd < 0 && tcgetpgrp(fd) != getpgrp()))
+		goto err_close;
+
+	if (ev_eloop_new_fd(vt->base.eloop, &vt->console_efd, fd, EV_READABLE, console_event, vt))
+		goto err_close;
+
+	attr = vt->console_attr;
+	cfmakeraw(&attr);
+	tcsetattr(fd, TCSANOW, &attr);
+	vt->console_fd = fd;
+	return;
+
+err_close:
+	close(fd);
+}
+
+static void console_close(struct uterm_vt_libseat *vt)
+{
+	if (vt->console_fd < 0)
+		return;
+
+	if (vt->console_efd)
+		ev_eloop_rm_fd(vt->console_efd);
+	vt->console_efd = NULL;
+	tcsetattr(vt->console_fd, TCSAFLUSH, &vt->console_attr);
+	close(vt->console_fd);
+	vt->console_fd = -1;
 }
 
 /*
@@ -237,9 +317,58 @@ static const struct libseat_seat_listener libseat_listener = {
 	.disable_seat = vt_libseat_disable,
 };
 
+/*
+ * Like libseat_open_seat(), but always go back to the same backend. If the seat
+ * is in use, libseat falls back to another one, which never gets enabled.
+ */
+static struct libseat *open_backend(struct uterm_vt_libseat *vt)
+{
+	static const char *const names[] = {"seatd", "logind", "builtin"};
+	struct libseat *libseat = NULL;
+	int err = ENOSYS;
+
+	if (getenv("LIBSEAT_BACKEND"))
+		return libseat_open_seat(&libseat_listener, vt);
+
+	for (size_t i = 0; !libseat && i < sizeof(names) / sizeof(names[0]); i++) {
+		if (vt->backend && vt->backend != names[i])
+			continue;
+
+		setenv("LIBSEAT_BACKEND", names[i], 1);
+		libseat = libseat_open_seat(&libseat_listener, vt);
+		if (libseat)
+			vt->backend = names[i];
+		else if (vt->backend)
+			err = errno;
+		unsetenv("LIBSEAT_BACKEND");
+	}
+	errno = err;
+	return libseat;
+}
+
+static int seat_open(struct uterm_vt_libseat *vt)
+{
+	int ret;
+
+	vt->libseat = open_backend(vt);
+	if (!vt->libseat)
+		return -errno;
+
+	ret = ev_eloop_new_fd(vt->base.eloop, &vt->libseat_efd, libseat_get_fd(vt->libseat),
+			      EV_READABLE, vt_libseat_event, vt);
+	if (ret) {
+		log_error("cannot register libseat fd with eloop: %d", ret);
+		libseat_close_seat(vt->libseat);
+		vt->libseat = NULL;
+		return ret;
+	}
+
+	log_notice("libseat seat opened successfully");
+	return 0;
+}
+
 static int seat_connect(struct uterm_vt_libseat *vt)
 {
-	int libseat_fd;
 	int ret;
 
 	if (vt->libseat)
@@ -251,34 +380,16 @@ static int seat_connect(struct uterm_vt_libseat *vt)
 	 * briefly.
 	 */
 	for (int attempts = 0; attempts < 50; attempts++) {
-		vt->libseat = libseat_open_seat(&libseat_listener, vt);
-		if (vt->libseat)
+		ret = seat_open(vt);
+		if (ret != -EBUSY && ret != -EBADF)
 			break;
-		if (errno != EBUSY && errno != EBADF) {
-			log_error("cannot open libseat: %m");
-			return -errno;
-		}
 		if (attempts == 0)
 			log_info("seat busy, waiting for previous client to release...");
 		usleep(100000);
 	}
-	if (!vt->libseat) {
-		log_error("cannot open libseat after retries: %m");
-		return -errno;
-	}
-	log_notice("libseat seat opened successfully");
-
-	libseat_fd = libseat_get_fd(vt->libseat);
-	ret = ev_eloop_new_fd(vt->base.eloop, &vt->libseat_efd, libseat_fd, EV_READABLE,
-			      vt_libseat_event, vt);
-	if (ret) {
-		log_error("cannot register libseat fd with eloop: %d", ret);
-		libseat_close_seat(vt->libseat);
-		vt->libseat = NULL;
-		return ret;
-	}
-
-	return 0;
+	if (ret)
+		log_error("cannot open libseat: %s", strerror(-ret));
+	return ret;
 }
 
 static void libseat_idle_activate(struct ev_eloop *eloop, void *unused, void *data)
@@ -302,6 +413,8 @@ static void vt_libseat_destroy(struct uterm_vt *base)
 	ev_eloop_unregister_idle_cb(vt->base.eloop, libseat_idle_activate, vt, EV_NORMAL);
 	input_set_device_ops(vt->base.input, NULL, NULL, NULL);
 
+	ev_eloop_rm_timer(vt->retry_timer);
+	console_close(vt);
 	close_tty(vt);
 	if (vt->libseat_efd)
 		ev_eloop_rm_fd(vt->libseat_efd);
@@ -345,6 +458,89 @@ static int vt_libseat_deactivate(struct uterm_vt *base)
 	return 0;
 }
 
+/* A seat has a single client: leave it to the program started from kmscon */
+static void vt_libseat_release(struct uterm_vt *base)
+{
+	struct uterm_vt_libseat *vt = to_libseat(base);
+
+	ev_eloop_rm_timer(vt->retry_timer);
+	vt->retry_timer = NULL;
+	if (!vt->libseat)
+		return;
+
+	vt->base.active = false;
+	ev_eloop_rm_fd(vt->libseat_efd);
+	vt->libseat_efd = NULL;
+	libseat_close_seat(vt->libseat);
+	vt->libseat = NULL;
+	console_open(vt);
+}
+
+static int seat_reopen(struct uterm_vt_libseat *vt)
+{
+	int ret;
+
+	/* Failing is expected, and can last as long as the program */
+	libseat_set_log_level(LIBSEAT_LOG_LEVEL_SILENT);
+	ret = seat_open(vt);
+	libseat_set_log_level(LIBSEAT_LOG_LEVEL_INFO);
+	if (ret)
+		return ret;
+
+	console_close(vt);
+	if (libseat_dispatch(vt->libseat, 0) < 0)
+		log_warning("libseat dispatch failed: %m");
+	return 0;
+}
+
+static void retry_event(struct ev_timer *timer, uint64_t num, void *data)
+{
+	struct uterm_vt_libseat *vt = data;
+
+	if (seat_reopen(vt))
+		return;
+
+	ev_eloop_rm_timer(vt->retry_timer);
+	vt->retry_timer = NULL;
+}
+
+/* Returns -EINPROGRESS if the seat will be enabled later: with our VT, or when
+ * the program leaves it */
+static int vt_libseat_restore(struct uterm_vt *base)
+{
+	const struct itimerspec spec = {{0, RETRY_NS}, {0, RETRY_NS}};
+	struct uterm_vt_libseat *vt = to_libseat(base);
+	int ret;
+
+	if (!vt->libseat && !vt->retry_timer) {
+		ret = seat_reopen(vt);
+		if (ret) {
+			log_notice("cannot take the seat back yet (%s), waiting", strerror(-ret));
+			ret = ev_eloop_new_timer(vt->base.eloop, &vt->retry_timer, &spec,
+						 retry_event, vt);
+			if (ret)
+				return ret;
+		}
+	}
+	return vt->base.active ? 0 : -EINPROGRESS;
+}
+
+static int vt_libseat_set_session(struct uterm_vt *base, const char *id)
+{
+	struct uterm_vt_libseat *vt = to_libseat(base);
+	const char *backend = getenv("LIBSEAT_BACKEND");
+	const char *current = getenv("XDG_SESSION_ID");
+
+	if (!backend)
+		backend = vt->backend;
+	if (!backend || strcmp(backend, "logind"))
+		return -EINVAL;
+	if (current && !strcmp(current, id))
+		return -EALREADY;
+
+	return setenv("XDG_SESSION_ID", id, 1) ? -errno : 0;
+}
+
 static void vt_libseat_bell(struct uterm_vt *base)
 {
 	struct uterm_vt_libseat *vt = to_libseat(base);
@@ -359,7 +555,9 @@ static void vt_libseat_bell(struct uterm_vt *base)
 static unsigned int vt_libseat_get_num(struct uterm_vt *base)
 {
 	struct uterm_vt_libseat *vt = to_libseat(base);
-	return vt->tty_num;
+
+	/* Without --vt, the number is only for the VT shortcuts */
+	return vt->tty_fd < 0 ? 0 : vt->tty_num;
 }
 
 static const char *vt_libseat_get_name(struct uterm_vt *base)
@@ -427,6 +625,9 @@ static const struct uterm_vt_ops vt_libseat_ops = {
 	.destroy = vt_libseat_destroy,
 	.activate = vt_libseat_activate,
 	.deactivate = vt_libseat_deactivate,
+	.release = vt_libseat_release,
+	.restore = vt_libseat_restore,
+	.set_session = vt_libseat_set_session,
 	.bell = vt_libseat_bell,
 	.get_num = vt_libseat_get_num,
 	.get_name = vt_libseat_get_name,
@@ -449,6 +650,9 @@ static enum log_severity log_level(enum libseat_log_level level)
 
 static void log_libseat(enum libseat_log_level level, const char *fmt, va_list args)
 {
+	/* Not an error, open_backend() tries the next one */
+	if (strstr(fmt, "failed to open seat"))
+		level = LIBSEAT_LOG_LEVEL_INFO;
 	log_submit(log_level(level), "libseat", fmt, args);
 }
 
@@ -493,12 +697,15 @@ static void vt_libseat_input(struct input *input, struct input_key_event *ev, vo
 		id = keysym - XKB_KEY_XF86Switch_VT_1 + 1;
 	}
 
-	if (!id || id == vt->tty_num || vt->wait_active)
+	if (id <= 0 || id == vt->tty_num || vt->wait_active)
 		return;
 
 	log_debug("switching to VT %d via libseat", id);
 	vt_cb_deactivate(&vt->base, false);
-	libseat_switch_session(vt->libseat, id);
+	if (libseat_switch_session(vt->libseat, id) < 0) {
+		log_warning("cannot switch to VT %d: %m", id);
+		vt_cb_activate(&vt->base);
+	}
 }
 
 static int vt_libseat_open(const char *node, int *fd_id, void *data)
@@ -545,6 +752,7 @@ struct uterm_vt *uterm_vt_libseat_new(struct ev_eloop *eloop, struct input *inpu
 				      const char *vt_name)
 {
 	struct uterm_vt_libseat *vt;
+	const char *vtnr;
 	int ret;
 
 	vt = calloc(1, sizeof(*vt));
@@ -554,6 +762,7 @@ struct uterm_vt *uterm_vt_libseat_new(struct ev_eloop *eloop, struct input *inpu
 	vt->base.input = input;
 	vt->base.ops = &vt_libseat_ops;
 	vt->tty_fd = -1;
+	vt->console_fd = -1;
 
 	if (vt_name) {
 		if (open_tty(vt, vt_name) < 0)
@@ -566,6 +775,11 @@ struct uterm_vt *uterm_vt_libseat_new(struct ev_eloop *eloop, struct input *inpu
 				vt->wait_active = false;
 			}
 		}
+	} else {
+		/* Set by pam_systemd or the login manager */
+		vtnr = getenv("XDG_VTNR");
+		if (vtnr)
+			vt->tty_num = atoi(vtnr);
 	}
 	libseat_set_log_handler(log_libseat);
 	libseat_set_log_level(LIBSEAT_LOG_LEVEL_INFO);

@@ -31,6 +31,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/signalfd.h>
+#include <unistd.h>
 #include "config.h"
 #include "dbus.h"
 #include "render/render.h"
@@ -120,6 +121,13 @@ static void session_lock(pid_t leader, bool lock, void *data)
 	kmscon_seat_lock_session(app->seat, leader, lock);
 }
 
+static void active_session(pid_t leader, const char *id, void *data)
+{
+	struct kmscon_app *app = data;
+
+	kmscon_seat_follow_login(app->seat, leader, id);
+}
+
 static int setup_app(struct kmscon_app *app)
 {
 	int ret;
@@ -155,6 +163,10 @@ static int setup_app(struct kmscon_app *app)
 		ret = kmscon_dbus_listen_logind(app->dbus, session_lock, app);
 		if (ret)
 			log_warning("cannot listen to logind: %d", ret);
+
+		/* Only root can control the session of someone else */
+		if (app->conf->libseat && geteuid() == 0)
+			kmscon_dbus_listen_active_session(app->dbus, active_session, app);
 	}
 	return 0;
 

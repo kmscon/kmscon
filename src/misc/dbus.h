@@ -37,6 +37,13 @@ struct kmscon_dbus;
 typedef void (*dbus_update_xkb_layout_cb)(const char *model, const char *layout,
 					  const char *variant, const char *options, void *data);
 typedef void (*dbus_session_lock_cb)(pid_t leader, bool lock, void *data);
+typedef void (*dbus_active_session_cb)(pid_t leader, const char *id, void *data);
+
+struct kmscon_dbus_session {
+	pid_t leader;
+	uid_t uid;
+	bool greeter;
+};
 
 #ifdef BUILD_ENABLE_DBUS
 void kmscon_dbus_set_xkb_env_from_locale1(struct kmscon_dbus *dbus);
@@ -44,7 +51,10 @@ struct kmscon_dbus *kmscon_dbus_new(struct ev_eloop *eloop);
 void kmscon_dbus_free(struct kmscon_dbus *dbus);
 int kmscon_dbus_listen_locale1(struct kmscon_dbus *dbus, dbus_update_xkb_layout_cb cb, void *data);
 int kmscon_dbus_listen_logind(struct kmscon_dbus *dbus, dbus_session_lock_cb cb, void *data);
-int kmscon_dbus_get_session_owner(struct kmscon_dbus *dbus, pid_t leader, uid_t *uid);
+int kmscon_dbus_listen_active_session(struct kmscon_dbus *dbus, dbus_active_session_cb cb,
+				      void *data);
+int kmscon_dbus_get_session(struct kmscon_dbus *dbus, pid_t pid,
+			    struct kmscon_dbus_session *session);
 void kmscon_dbus_set_locked_hint(struct kmscon_dbus *dbus, pid_t leader, bool locked);
 
 #else
@@ -70,7 +80,13 @@ static inline int kmscon_dbus_listen_logind(struct kmscon_dbus *dbus, dbus_sessi
 {
 	return 0;
 }
-static inline int kmscon_dbus_get_session_owner(struct kmscon_dbus *dbus, pid_t leader, uid_t *uid)
+static inline int kmscon_dbus_listen_active_session(struct kmscon_dbus *dbus,
+						    dbus_active_session_cb cb, void *data)
+{
+	return 0;
+}
+static inline int kmscon_dbus_get_session(struct kmscon_dbus *dbus, pid_t pid,
+					  struct kmscon_dbus_session *session)
 {
 	return -ENOTCONN;
 }
