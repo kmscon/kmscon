@@ -101,7 +101,9 @@ rust = import('rust')
 require_glesv2 = get_option('video_drm3d').enabled() or get_option(
     'renderer_gltex',
 ).enabled()
-require_libdrm = get_option('video_drm2d').enabled() or get_option('video_drm3d').enabled()
+require_libdrm = get_option('video_drm2d').enabled() or get_option(
+    'video_drm3d',
+).enabled()
 
 libseat_deps = dependency(
     'libseat',
@@ -109,8 +111,16 @@ libseat_deps = dependency(
     required: get_option('libseat'),
 )
 libdrm_deps = dependency('libdrm', disabler: true, required: require_libdrm)
-gbm_deps = dependency('gbm', disabler: true, required: get_option('video_drm3d'))
-egl_deps = dependency('egl', disabler: true, required: get_option('video_drm3d'))
+gbm_deps = dependency(
+    'gbm',
+    disabler: true,
+    required: get_option('video_drm3d'),
+)
+egl_deps = dependency(
+    'egl',
+    disabler: true,
+    required: get_option('video_drm3d'),
+)
 glesv2_deps = dependency('glesv2', disabler: true, required: require_glesv2)
 freetype_deps = dependency(
     'freetype2',
