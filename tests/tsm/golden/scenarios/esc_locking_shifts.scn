@@ -1,9 +1,12 @@
+# Note: Latin-1 code points only go through GR in 8-bit mode (DECSCL 62), see cs_gr_utf8
 resize 30 6
+in "\e[62\x22p"
 in "\e*0\e+<"
 # LS2 / LS3 map G2 / G3 into GL
 in "\enlmq\eolmq\x0flmq"
-# LS1R / LS2R / LS3R map into GR (latin-1 input U+00A1..U+00FE)
-in "\r\n\u{a1}\u{e0}\u{ec}\e~\u{a1}\u{e0}\u{ec}"
-in "\e}\u{e0}\u{ec}\u{ed}\e|\u{e0}\u{ec}\u{a4}"
-in "\r\n\u{a0}\u{ff}\u{100}"
+# LS1R / LS2R / LS3R map into GR (raw bytes a1..fe in 8-bit mode)
+hex 0d 0a a1 e0 ec 1b 7e a1 e0 ec
+hex 1b 7d e0 ec ed 1b 7c e0 ec a4
+hex 0d 0a a0 ff
+in "\e[0\x22p\r\n\u{a0}\u{ff}\u{100}"
 dump text
