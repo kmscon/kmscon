@@ -143,11 +143,13 @@ static int load_and_render(FT_Face face, FT_UInt index)
 static unsigned int font_get_width(FT_Face face)
 {
 	FT_UInt index = FT_Get_Char_Index(face, 'W');
+	unsigned int width;
 
 	if (load_and_render(face, index))
 		return 0;
 
-	return max(face->glyph->advance.x >> 6, face->glyph->bitmap.width);
+	width = face->glyph->advance.x >> 6;
+	return width ? width : face->glyph->bitmap.width;
 }
 
 static int bitmap_font_select_size(FT_Face face, int height)
