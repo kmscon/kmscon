@@ -529,6 +529,66 @@ static void test_shared_config_refcount(void)
 			"generation, freed only after unregister\n");
 }
 
+/* --- 6. cell width follows advance width, not the W bitmap overhang --- */
+
+/*
+ * kmscon sized cells using max(advance, bitmap.width) of 'W'. A hinted W can
+ * render one pixel wider than its advance (especially in bold), which inflated
+ * every cell and left gaps between box-drawing glyphs (issue #276). The cell
+ * width must come from the advance; the glyph is clipped into the cell instead.
+ */
+static void test_cell_width_matches_advance(void)
+{
+	struct kmscon_font *font;
+	int ret, tested = 0;
+
+	ret = kmscon_font_register(&kmscon_font_freetype_ops);
+	assert(ret == 0);
+
+	for (int height = 12; height <= 40 && !tested; height++) {
+		struct ft_data *ftd;
+		FT_Face faces[2];
+		unsigned int adv[2], bitmap[2];
+		unsigned int expected;
+		bool overhang = false;
+
+		ret = kmscon_font_find(&font, KMSCON_FONT_DEFAULT_NAME, height, "freetype");
+		assert(ret == 0 && font);
+		ftd = font->data;
+		assert(ftd);
+
+		faces[0] = ftd->regular.face;
+		faces[1] = ftd->bold.face;
+		for (int i = 0; i < 2; i++) {
+			FT_UInt gi = FT_Get_Char_Index(faces[i], 'W');
+
+			assert(gi);
+			assert(load_and_render(faces[i], gi) == 0);
+			adv[i] = faces[i]->glyph->advance.x >> 6;
+			bitmap[i] = faces[i]->glyph->bitmap.width;
+			if (adv[i] && bitmap[i] > adv[i])
+				overhang = true;
+		}
+
+		/* Only sizes where W's bitmap overhangs its advance exercise the bug. */
+		if (overhang) {
+			expected = adv[0] > adv[1] ? adv[0] : adv[1];
+			fprintf(stderr,
+				"kmscon cell width: [%s]/[%s] at %dpx, W advance %u/%u "
+				"bitmap %u/%u -> cell %u (expected %u)\n",
+				ftd->regular.name, ftd->bold.name, height, adv[0], adv[1],
+				bitmap[0], bitmap[1], font->width, expected);
+			assert(font->width == expected);
+			tested = 1;
+		}
+		kmscon_font_unref(font);
+	}
+
+	kmscon_font_unregister(kmscon_font_freetype_ops.name);
+	if (!tested)
+		fprintf(stderr, "note: no W bitmap overhang found; skipping\n");
+}
+
 int main(void)
 {
 	assert(FcInit());
@@ -539,6 +599,7 @@ int main(void)
 	test_fallback_follows_fontconfig_order();
 	test_configured_font_bypasses_filter();
 	test_shared_config_refcount();
+	test_cell_width_matches_advance();
 
 	FcFini();
 	return 0;
