@@ -40,6 +40,7 @@
 
 [issue]
 # Show /etc/issue before the login prompt. Overridden by --no-issue
+# For a colorful one: ln -s /usr/share/kmscon/kmscon.issue /etc/issue.d/
 #show = true
 # Files and directories searched for the issue text, in this order.
 # In a directory, the *.issue files are read in alphabetical order.
