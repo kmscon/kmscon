@@ -781,4 +781,5 @@ struct video_ops drm3d_module = {
 	.poll = drm3d_video_poll,
 	.sleep = drm3d_video_sleep,
 	.wake_up = drm3d_video_wake_up,
+	.disarm_wake_up_timer = drm_video_disarm_vt_timer,
 };

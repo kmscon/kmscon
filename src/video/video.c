@@ -594,7 +594,13 @@ void video_unregister(const char *name)
 SHL_EXPORT
 void video_sleep(struct video *video)
 {
-	if (!video || !video_is_awake(video))
+	if (!video)
+		return;
+
+	if (video->ops->disarm_wake_up_timer)
+		video->ops->disarm_wake_up_timer(video);
+
+	if (!video_is_awake(video))
 		return;
 
 	log_debug("go asleep");

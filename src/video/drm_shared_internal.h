@@ -134,6 +134,7 @@ void drm_video_sleep(struct video *video);
 int drm_video_poll(struct video *video);
 int drm_video_wait_pflip(struct video *video, unsigned int *mtimeout);
 void drm_video_arm_vt_timer(struct video *video);
+void drm_video_disarm_vt_timer(struct video *video);
 
 static inline void *drm_video_get_data(struct video *video)
 {

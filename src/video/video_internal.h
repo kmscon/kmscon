@@ -68,6 +68,7 @@ struct video_ops {
 	int (*poll)(struct video *video);
 	void (*sleep)(struct video *video);
 	int (*wake_up)(struct video *video);
+	void (*disarm_wake_up_timer)(struct video *video);
 };
 
 /* Blend the premultiplied ARGB8888 pixel @src over the XRGB8888 pixel @dst */
