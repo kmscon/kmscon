@@ -1315,7 +1315,7 @@ static void vt_timeout(struct ev_timer *timer, uint64_t exp, void *data)
 		}
 	} else {
 		vdrm->vt_timeout_retries++;
-		if (vdrm->vt_timeout_retries > MAX_VT_TIMEOUT_RETRIES) {
+		if (vdrm->vt_timeout_retries >= MAX_VT_TIMEOUT_RETRIES) {
 			log_err("vt_timeout: failed to wake up after %d retries\n",
 				MAX_VT_TIMEOUT_RETRIES);
 			ev_timer_update(vdrm->vt_timer, NULL);
@@ -1335,6 +1335,14 @@ void drm_video_arm_vt_timer(struct video *video)
 	spec.it_interval = spec.it_value;
 
 	ev_timer_update(vdrm->vt_timer, &spec);
+}
+
+void drm_video_disarm_vt_timer(struct video *video)
+{
+	struct drm_video *vdrm = video->data;
+
+	ev_timer_update(vdrm->vt_timer, NULL);
+	ev_timer_drain(vdrm->vt_timer, NULL);
 }
 
 static int set_drm_master(struct drm_video *vdrm)
@@ -1709,8 +1717,6 @@ void drm_video_sleep(struct video *video)
 	}
 
 	drop_drm_master(vdrm);
-	ev_timer_drain(vdrm->vt_timer, NULL);
-	ev_timer_update(vdrm->vt_timer, NULL);
 }
 
 int drm_video_poll(struct video *video)
